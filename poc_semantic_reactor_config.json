@@ -1,0 +1,124 @@
+{
+  "$type": "AISemanticReactorSet",
+  "$group": "mesh",
+  "$producer": "root",
+  "$user": "admin",
+  "$when": "2026-12-08T22:30:00Z",
+  "fields": {
+    "gateway_node_id": "root",
+    "reactors": [
+      {
+        "reactor_id": "jobscout-cv-profiler",
+        "api_endpoint": "http://localhost:11434/v1/chat/completions",
+        "api_key_secret": "ollama-local",
+        "model_id": "qwen2.5-coder:0.5b",
+        "max_concurrency": 1,
+        "inference_timeout": 90,
+        "trigger_message_types": [
+          "RawCVSubmission"
+        ],
+        "trigger_condition": "has(payload.candidate_id) && has(payload.cv_text) && string(payload.cv_text).trim() != ''",
+        "history_count": 0,
+        "context_query": "",
+        "response_message_type": "CVExtractedProfile",
+        "confidence_threshold": 0.50,
+        "mapping_template": {
+          "candidate_id": "string(payload.candidate_id)",
+          "full_name": "has(resp.full_name) && type(resp.full_name) == string && string(resp.full_name).trim() != '' ? string(resp.full_name).trim() : (has(payload.full_name_hint) && string(payload.full_name_hint).trim() != '' ? string(payload.full_name_hint).trim() : string(payload.candidate_id))",
+          "email": "has(payload.email) ? string(payload.email) : ''",
+          "city": "has(payload.city) ? string(payload.city) : ''",
+          "country": "string(payload.country)",
+          "remote_regions_csv": "string(payload.remote_regions_csv)",
+          "allow_remote": "bool(payload.allow_remote)",
+          "allow_hybrid": "bool(payload.allow_hybrid)",
+          "allow_onsite": "bool(payload.allow_onsite)",
+          "allow_freelance": "bool(payload.allow_freelance)",
+          "spoken_languages_csv": "has(resp.spoken_languages_csv) && type(resp.spoken_languages_csv) == string && string(resp.spoken_languages_csv).trim() != '' ? string(resp.spoken_languages_csv).trim() : 'English'",
+          "primary_category": "has(resp.primary_category) && type(resp.primary_category) == string && string(resp.primary_category).trim() != '' ? string(resp.primary_category).trim() : 'Software'",
+          "tier1_roles_csv": "has(resp.tier1_roles_csv) && type(resp.tier1_roles_csv) == string && string(resp.tier1_roles_csv).trim() != '' ? string(resp.tier1_roles_csv).trim() : 'Software Engineer'",
+          "tier2_roles_csv": "has(resp.tier2_roles_csv) && type(resp.tier2_roles_csv) == string ? string(resp.tier2_roles_csv).trim() : ''",
+          "core_skills_csv": "has(resp.core_skills_csv) && type(resp.core_skills_csv) == string && string(resp.core_skills_csv).trim() != '' ? string(resp.core_skills_csv).trim().lowerAscii() : 'software,engineering'",
+          "bonus_skills_csv": "has(resp.bonus_skills_csv) && type(resp.bonus_skills_csv) == string ? string(resp.bonus_skills_csv).trim().lowerAscii() : ''",
+          "reject_title_keywords_csv": "has(payload.reject_title_keywords_csv) && string(payload.reject_title_keywords_csv).trim() != '' ? string(payload.reject_title_keywords_csv).trim() : 'intern,internship,sales manager,counsel,lawyer'",
+          "former_employers_csv": "has(resp.former_employers_csv) && type(resp.former_employers_csv) == string ? string(resp.former_employers_csv).trim().lowerAscii().replace(' ', '') : ''",
+          "min_salary": "has(payload.min_salary) ? double(payload.min_salary) : 0.0",
+          "currency": "has(payload.currency) && string(payload.currency).trim() != '' ? string(payload.currency).trim() : 'EUR'",
+          "alert_threshold": "has(payload.alert_threshold) ? ai.clamp(double(payload.alert_threshold), 0.0, 100.0) : 75.0",
+          "cv_summary": "has(resp.cv_summary) && type(resp.cv_summary) == string && string(resp.cv_summary).trim() != '' ? (size(string(resp.cv_summary)) > 380 ? string(resp.cv_summary).substring(0, 377) + '...' : string(resp.cv_summary).trim()) : (size(string(payload.cv_text)) > 380 ? string(payload.cv_text).substring(0, 377) + '...' : string(payload.cv_text))"
+        },
+        "system_instruction": "You are MAS-JobScout CV Profiler. Extract structured candidate profile ground terms from plain CV text and return ONLY valid JSON with EXACTLY 9 string keys: full_name, spoken_languages_csv (comma-separated English language names), primary_category (one concise domain like Backend, AI, Android, iOS, Full-stack, DevOps, Data, QA, Product, Solutions), tier1_roles_csv (3-5 exact top-fit role titles comma-separated), tier2_roles_csv (2-4 adjacent role titles comma-separated), core_skills_csv (6-12 lowercase core skills comma-separated), bonus_skills_csv (3-8 lowercase secondary skills comma-separated), former_employers_csv (comma-separated lowercase employer names from work experience to avoid re-applying), and cv_summary (2 concise sentences <= 350 chars). Output raw JSON only with no markdown.",
+        "semantic_prompt_template": "Extract a structured candidate profile from this plain-text CV for candidate '{{index .trigger_event \"fields\" \"candidate_id\"}}' (based in {{index .trigger_event \"fields\" \"city\"}}, {{index .trigger_event \"fields\" \"country\"}}):\n\nCV TEXT:\n{{index .trigger_event \"fields\" \"cv_text\"}}\n\nReturn ONLY valid JSON:\n{\"full_name\": \"Alex Rivera\", \"spoken_languages_csv\": \"English,Spanish\", \"primary_category\": \"Backend\", \"tier1_roles_csv\": \"Senior Backend Engineer,Staff Go Engineer,Distributed Systems Engineer\", \"tier2_roles_csv\": \"Platform Engineer,AI Systems Engineer\", \"core_skills_csv\": \"go,python,postgresql,kubernetes,docker,mqtt,rest\", \"bonus_skills_csv\": \"cel,llm,terraform,kafka\", \"former_employers_csv\": \"acmecorp,globex\", \"cv_summary\": \"Senior backend and distributed systems architect with 9+ years building Go/Python platforms, event-driven pipelines, and cloud infrastructure.\"}"
+      },
+      {
+        "reactor_id": "jobscout-semantic-reviewer",
+        "api_endpoint": "http://localhost:11434/v1/chat/completions",
+        "api_key_secret": "ollama-local",
+        "model_id": "qwen2.5-coder:0.5b",
+        "max_concurrency": 1,
+        "inference_timeout": 90,
+        "trigger_message_types": [
+          "QualifiedJobCandidate"
+        ],
+        "trigger_condition": "has(payload.job_id) && has(payload.title) && has(payload.company) && has(payload.heuristic_score)",
+        "history_count": 3,
+        "context_query": "SELECT raw_json FROM v_messages WHERE \"$type\" = 'ScoredJobOpportunity' ORDER BY \"$when\" DESC LIMIT 3",
+        "response_message_type": "JobAISemanticVerdict",
+        "confidence_threshold": 0.50,
+        "mapping_template": {
+          "job_id": "string(payload.job_id)",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "string(payload.source)",
+          "company": "string(payload.company)",
+          "company_key": "string(payload.company_key)",
+          "title": "string(payload.title)",
+          "location": "string(payload.location)",
+          "url": "string(payload.url)",
+          "date_posted": "has(payload.date_posted) ? string(payload.date_posted) : ''",
+          "salary_text": "has(payload.salary_text) ? string(payload.salary_text) : 'Not listed'",
+          "taxonomy_tags": "string(payload.taxonomy_tags)",
+          "seniority_level": "string(payload.seniority_level)",
+          "heuristic_score": "ai.round(ai.clamp(double(payload.heuristic_score), 0.0, 100.0), 2)",
+          "work_model_truth": "has(resp.work_model_truth) && type(resp.work_model_truth) == string && string(resp.work_model_truth) in ['remote_eligible', 'local_city_ok', 'remote_other_region', 'hybrid_outside_city', 'onsite_outside_city', 'unclear'] ? string(resp.work_model_truth) : 'unclear'",
+          "is_freelance": "(has(payload.freelance_detected) && bool(payload.freelance_detected)) || (has(resp.is_freelance) && type(resp.is_freelance) == bool && bool(resp.is_freelance))",
+          "allow_freelance": "has(payload.allow_freelance) ? bool(payload.allow_freelance) : false",
+          "language_ok": "(!has(payload.language_blocker) || string(payload.language_blocker) == '') && (!has(resp.language_ok) || type(resp.language_ok) != bool || bool(resp.language_ok))",
+          "ai_fit_score": "ai.round(ai.clamp((has(resp.ai_fit_score) && (type(resp.ai_fit_score) == double || type(resp.ai_fit_score) == int)) ? double(resp.ai_fit_score) : double(payload.heuristic_score), 0.0, 100.0), 2)",
+          "ai_verdict": "has(resp.ai_verdict) && type(resp.ai_verdict) == string && string(resp.ai_verdict).trim() != '' ? (size(string(resp.ai_verdict)) > 160 ? string(resp.ai_verdict).substring(0, 157) + '...' : string(resp.ai_verdict).trim()) : ('Deterministic fallback verdict for ' + string(payload.title) + ' at ' + string(payload.company) + '.')",
+          "candidate_email": "has(payload.candidate_email) ? string(payload.candidate_email) : ''",
+          "alert_threshold": "has(payload.alert_threshold) ? double(payload.alert_threshold) : 75.0",
+          "latitude": "has(payload.latitude) ? double(payload.latitude) : 0.0",
+          "longitude": "has(payload.longitude) ? double(payload.longitude) : 0.0"
+        },
+        "system_instruction": "You are MAS-JobScout Perceptual Ground Term Extractor. Evaluate a pre-qualified job posting against the candidate context and return ONLY valid JSON with EXACTLY 5 keys: work_model_truth (one of: remote_eligible, local_city_ok, remote_other_region, hybrid_outside_city, onsite_outside_city, unclear), is_freelance (boolean true ONLY if B2B/contractor/freelance/autonomo/1099/C2C), language_ok (boolean false ONLY if fluency in an unspoken language is required), ai_fit_score (plain numeric float 0.0 to 100.0, NEVER a string), and ai_verdict (one concise sentence <= 25 words). Output raw JSON only with no markdown.",
+        "semantic_prompt_template": "Candidate Rules & Profile:\n{{index .trigger_event \"fields\" \"candidate_context\"}}\n\nJob Posting to Verify:\n- Company: {{index .trigger_event \"fields\" \"company\"}}\n- Title: {{index .trigger_event \"fields\" \"title\"}}\n- Location: {{index .trigger_event \"fields\" \"location\"}}\n- Source: {{index .trigger_event \"fields\" \"source\"}}\n- Salary: {{index .trigger_event \"fields\" \"salary_text\"}}\n- Deterministic Tags: {{index .trigger_event \"fields\" \"taxonomy_tags\"}} ({{index .trigger_event \"fields\" \"seniority_level\"}})\n- Heuristic Pre-Score: {{index .trigger_event \"fields\" \"heuristic_score\"}}/100\n- Description:\n{{index .trigger_event \"fields\" \"description\"}}\n\nRecent scored benchmark roles:\n{{range .history}}- {{index . \"fields\" \"company\"}} | {{index . \"fields\" \"title\"}} -> {{index . \"fields\" \"final_score\"}}/100\n{{end}}\nReturn ONLY valid JSON:\n{\"work_model_truth\": \"remote_eligible\", \"is_freelance\": false, \"language_ok\": true, \"ai_fit_score\": 84.0, \"ai_verdict\": \"100% EU remote permanent role matching core Python and distributed backend stack.\"}"
+      },
+      {
+        "reactor_id": "jobscout-email-classifier",
+        "api_endpoint": "http://localhost:11434/v1/chat/completions",
+        "api_key_secret": "ollama-local",
+        "model_id": "qwen2.5-coder:0.5b",
+        "max_concurrency": 1,
+        "inference_timeout": 90,
+        "trigger_message_types": [
+          "RawApplicationEmail"
+        ],
+        "trigger_condition": "has(payload.email_id) && has(payload.subject) && has(payload.sender)",
+        "history_count": 3,
+        "context_query": "SELECT raw_json FROM v_messages WHERE \"$type\" = 'ApplicationRecord' ORDER BY \"$when\" DESC LIMIT 3",
+        "response_message_type": "EmailClassificationVerdict",
+        "confidence_threshold": 0.50,
+        "mapping_template": {
+          "candidate_id": "string(payload.candidate_id)",
+          "company_name": "has(resp.company_name) && type(resp.company_name) == string && string(resp.company_name).trim() != '' ? string(resp.company_name).trim() : 'Unknown Employer'",
+          "company_key": "has(resp.company_name) && type(resp.company_name) == string && string(resp.company_name).trim() != '' ? string(resp.company_name).trim().lowerAscii().replace(' ', '').replace('-', '').replace('.', '') : 'unknownemployer'",
+          "role_title": "has(resp.role_title) && type(resp.role_title) == string && string(resp.role_title).trim() != '' ? string(resp.role_title).trim() : 'Target Role'",
+          "status": "has(resp.status) && type(resp.status) == string && string(resp.status) in ['applied_pending', 'viewed', 'in_process', 'rejected', 'rejected_waitlist', 'ignore'] ? string(resp.status) : 'ignore'",
+          "received_date": "string(payload.received_date)",
+          "reason": "has(resp.reason) && type(resp.reason) == string && string(resp.reason).trim() != '' ? string(resp.reason).trim() : 'Classified from inbound application email.'"
+        },
+        "system_instruction": "You classify inbound job-application emails into structured tracker records. Return ONLY valid JSON with EXACTLY 4 keys: company_name (string, empty if not an application email), role_title (string, 'Target Role' if unspecified), status (one of: applied_pending, viewed, in_process, rejected, rejected_waitlist, ignore), and reason (6 to 12 words). Use 'ignore' for newsletters, job alerts, receipts, or promos. Output raw JSON only.",
+        "semantic_prompt_template": "Classify this email for candidate {{index .trigger_event \"fields\" \"candidate_id\"}}:\n- Date: {{index .trigger_event \"fields\" \"received_date\"}}\n- From: {{index .trigger_event \"fields\" \"sender\"}}\n- Subject: {{index .trigger_event \"fields\" \"subject\"}}\n- Snippet: {{index .trigger_event \"fields\" \"snippet\"}}\n\nReturn ONLY valid JSON:\n{\"company_name\": \"Stripe\", \"role_title\": \"Senior Backend Engineer\", \"status\": \"in_process\", \"reason\": \"Recruiter invited candidate to technical screening call.\"}"
+      }
+    ]
+  }
+}

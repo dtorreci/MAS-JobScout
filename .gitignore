@@ -1,0 +1,12 @@
+# Compiled Go binaries & certified plugin tarballs
+**/bin/
+*.tar.gz
+
+# Personal candidate CVs, secrets & local exports
+cv/
+profiles/
+*.pdf
+solution.bundle.json
+.env
+credentials.json
+token.json

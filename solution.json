@@ -1,0 +1,97 @@
+{
+  "$type": "MASSolutionSet",
+  "$group": "solution",
+  "$producer": "jobscout-career-intelligence-mas",
+  "$user": "admin",
+  "$when": "2026-12-08T22:30:00Z",
+  "fields": {
+    "solution_id": "jobscout-career-intelligence-mas",
+    "name": "MAS-JobScout — Declarative Career Intelligence Multi-Agent System",
+    "version": "1.0.0",
+    "description": "Re-invention of JuanFranCrater/job-scout on Bindu Sovereign AI Fabric v0.52.520: Candidate Digital Twin, 17 live-verified keyless REST pollers (remote boards + corporate ATS APIs), Zero-AI CEL relevance & Zero-RAG tracker dedup gate, constrained Perceptual AI ground-term extractors, deterministic fusion scoring, automated application follow-up timers, Geo-Locagram spatial mapping, and 7 native Bindu Console dashboards.",
+    "status": "active",
+    "artifacts": {
+      "mesh_nodes": [
+        "root"
+      ],
+      "message_types": [
+        "CandidateCVFileRequest@1.0.0",
+        "JobSweepRequest@1.0.0",
+        "RawCVSubmission@1.0.0",
+        "CVExtractedProfile@1.0.0",
+        "CandidateProfile@1.0.0",
+        "JobFeedPollTrigger@1.0.0",
+        "RawJobPosting@1.0.0",
+        "QualifiedJobCandidate@1.0.0",
+        "JobAISemanticVerdict@1.0.0",
+        "ScoredJobOpportunity@1.0.0",
+        "JobMatchAlert@1.0.0",
+        "JobDispositionEvent@1.0.0",
+        "RawApplicationEmail@1.0.0",
+        "EmailClassificationVerdict@1.0.0",
+        "ApplicationRecord@1.0.0",
+        "ApplicationFollowUpDue@1.0.0",
+        "NodeGeoLocation@1.0.0",
+        "SendEmailRequest@1.0.0",
+        "SystemScheduledEvent@1.0.0",
+        "SystemCronJob@1.0.0"
+      ],
+      "cel_reactors": [
+        "jobscout-profile-materializer",
+        "jobscout-application-gate",
+        "jobscout-relevance-gate",
+        "jobscout-scoring-fusion",
+        "jobscout-alert-dispatcher",
+        "jobscout-email-alert-bridge",
+        "jobscout-triage-to-application",
+        "jobscout-followup-scheduler",
+        "jobscout-followup-notifier",
+        "jobscout-geolocagram-projector"
+      ],
+      "rest_reactors": [
+        "jobscout-rest-himalayas",
+        "jobscout-rest-remotive",
+        "jobscout-rest-jobicy",
+        "jobscout-rest-arbeitnow",
+        "jobscout-rest-remoteok",
+        "jobscout-rest-workingnomads",
+        "jobscout-rest-landingjobs",
+        "jobscout-rest-germantechjobs",
+        "jobscout-rest-swissdevjobs",
+        "jobscout-rest-devitjobs-us",
+        "jobscout-rest-hn-algolia",
+        "jobscout-rest-ats-greenhouse",
+        "jobscout-rest-ats-ashby",
+        "jobscout-rest-ats-lever",
+        "jobscout-rest-ats-workable",
+        "jobscout-rest-ats-smartrecruiters",
+        "jobscout-rest-ats-rippling"
+      ],
+      "semantic_ai_reactors": [
+        "jobscout-cv-profiler",
+        "jobscout-semantic-reviewer",
+        "jobscout-email-classifier"
+      ],
+      "plugins": [
+        "bindu-jobscout-plugin"
+      ],
+      "media_storage_providers": [],
+      "access_users": [
+        "admin"
+      ],
+      "access_roles": [
+        "admin"
+      ],
+      "dashboards": [
+        "jobscout-opportunities-feed",
+        "jobscout-score-distribution",
+        "jobscout-discovery-funnel",
+        "jobscout-application-tracker",
+        "jobscout-followup-queue",
+        "jobscout-triage-log",
+        "jobscout-geolocagram-map"
+      ],
+      "system_config_keys": []
+    }
+  }
+}

@@ -1,0 +1,241 @@
+{
+  "$type": "CELReactorSet",
+  "$node-dest": "root",
+  "$group": "mesh",
+  "$producer": "root",
+  "$user": "admin",
+  "$when": "2026-12-08T22:30:00Z",
+  "fields": {
+    "gateway_node_id": "root",
+    "reactors": [
+      {
+        "reactor_id": "jobscout-profile-materializer",
+        "input_message_type": "CVExtractedProfile",
+        "cron": "",
+        "trigger_condition": "has(payload.candidate_id) && string(payload.candidate_id).trim() != '' && has(payload.country) && string(payload.country).trim() != ''",
+        "context_query": "",
+        "output_message_type": "CandidateProfile",
+        "transformation_expression": {
+          "$producer": "string(payload.candidate_id).trim().lowerAscii()",
+          "candidate_id": "string(payload.candidate_id).trim().lowerAscii()",
+          "full_name": "has(payload.full_name) && string(payload.full_name).trim() != '' ? string(payload.full_name).trim() : string(payload.candidate_id)",
+          "email": "has(payload.email) ? string(payload.email).trim() : ''",
+          "city": "has(payload.city) ? string(payload.city).trim() : ''",
+          "country": "string(payload.country).trim()",
+          "remote_regions_csv": "string(payload.remote_regions_csv).trim()",
+          "allow_remote": "bool(payload.allow_remote)",
+          "allow_hybrid": "bool(payload.allow_hybrid)",
+          "allow_onsite": "bool(payload.allow_onsite)",
+          "allow_freelance": "bool(payload.allow_freelance)",
+          "spoken_languages_csv": "has(payload.spoken_languages_csv) && string(payload.spoken_languages_csv).trim() != '' ? string(payload.spoken_languages_csv).trim() : 'English'",
+          "primary_category": "has(payload.primary_category) && string(payload.primary_category).trim() != '' ? string(payload.primary_category).trim() : 'Software'",
+          "tier1_roles_csv": "has(payload.tier1_roles_csv) && string(payload.tier1_roles_csv).trim() != '' ? string(payload.tier1_roles_csv).trim() : 'Software Engineer'",
+          "tier2_roles_csv": "has(payload.tier2_roles_csv) ? string(payload.tier2_roles_csv).trim() : ''",
+          "core_skills_csv": "has(payload.core_skills_csv) && string(payload.core_skills_csv).trim() != '' ? string(payload.core_skills_csv).trim().lowerAscii() : 'software,engineering'",
+          "bonus_skills_csv": "has(payload.bonus_skills_csv) ? string(payload.bonus_skills_csv).trim().lowerAscii() : ''",
+          "reject_title_keywords_csv": "has(payload.reject_title_keywords_csv) && string(payload.reject_title_keywords_csv).trim() != '' ? string(payload.reject_title_keywords_csv).trim().lowerAscii() : 'intern,internship,sales manager,counsel,lawyer'",
+          "former_employers_csv": "has(payload.former_employers_csv) ? string(payload.former_employers_csv).trim().lowerAscii().replace(' ', '') : ''",
+          "min_salary": "has(payload.min_salary) && double(payload.min_salary) >= 0.0 ? double(payload.min_salary) : 0.0",
+          "currency": "has(payload.currency) && string(payload.currency).trim() != '' ? string(payload.currency).trim().upperAscii() : 'EUR'",
+          "alert_threshold": "has(payload.alert_threshold) ? ai.clamp(double(payload.alert_threshold), 0.0, 100.0) : 75.0",
+          "cv_summary": "string(payload.cv_summary).trim()"
+        }
+      },
+      {
+        "reactor_id": "jobscout-application-gate",
+        "input_message_type": "EmailClassificationVerdict",
+        "cron": "",
+        "trigger_condition": "has(payload.status) && string(payload.status) != 'ignore' && has(payload.company_key) && string(payload.company_key).trim() != '' && string(payload.company_key) != 'unknownemployer'",
+        "context_query": "",
+        "output_message_type": "ApplicationRecord",
+        "transformation_expression": {
+          "$producer": "string(payload.company_key).trim().lowerAscii()",
+          "candidate_id": "string(payload.candidate_id).trim().lowerAscii()",
+          "company_name": "string(payload.company_name).trim()",
+          "company_key": "string(payload.company_key).trim().lowerAscii()",
+          "role_title": "has(payload.role_title) && string(payload.role_title).trim() != '' ? string(payload.role_title).trim() : 'Target Role'",
+          "status": "string(payload.status)",
+          "source_portal": "'Gmail AI Sync'",
+          "date_applied": "string(payload.received_date)",
+          "last_update_date": "string(payload.received_date)",
+          "follow_up_days": "string(payload.status) in ['applied_pending', 'viewed', 'in_process'] ? 7 : 0",
+          "reason": "string(payload.reason).trim()"
+        }
+      },
+      {
+        "reactor_id": "jobscout-relevance-gate",
+        "input_message_type": "RawJobPosting",
+        "cron": "",
+        "context_query": "WITH latest_profiles AS (SELECT json_extract(raw_json, '$.fields.candidate_id') AS candidate_id, json_extract(raw_json, '$.fields.full_name') AS full_name, COALESCE(json_extract(raw_json, '$.fields.email'), '') AS email, COALESCE(json_extract(raw_json, '$.fields.city'), '') AS city, json_extract(raw_json, '$.fields.country') AS country, json_extract(raw_json, '$.fields.remote_regions_csv') AS remote_regions_csv, COALESCE(CAST(json_extract(raw_json, '$.fields.allow_remote') AS INTEGER), 1) AS allow_remote, COALESCE(CAST(json_extract(raw_json, '$.fields.allow_hybrid') AS INTEGER), 0) AS allow_hybrid, COALESCE(CAST(json_extract(raw_json, '$.fields.allow_onsite') AS INTEGER), 0) AS allow_onsite, COALESCE(CAST(json_extract(raw_json, '$.fields.allow_freelance') AS INTEGER), 0) AS allow_freelance, json_extract(raw_json, '$.fields.spoken_languages_csv') AS spoken_languages_csv, json_extract(raw_json, '$.fields.primary_category') AS primary_category, json_extract(raw_json, '$.fields.tier1_roles_csv') AS tier1_roles_csv, COALESCE(json_extract(raw_json, '$.fields.tier2_roles_csv'), '') AS tier2_roles_csv, json_extract(raw_json, '$.fields.core_skills_csv') AS core_skills_csv, COALESCE(json_extract(raw_json, '$.fields.bonus_skills_csv'), '') AS bonus_skills_csv, COALESCE(json_extract(raw_json, '$.fields.reject_title_keywords_csv'), '') AS reject_title_keywords_csv, COALESCE(json_extract(raw_json, '$.fields.former_employers_csv'), '') AS former_employers_csv, COALESCE(CAST(json_extract(raw_json, '$.fields.alert_threshold') AS REAL), 75.0) AS alert_threshold, json_extract(raw_json, '$.fields.cv_summary') AS cv_summary, ROW_NUMBER() OVER (PARTITION BY json_extract(raw_json, '$.fields.candidate_id') ORDER BY datetime(\"$when\") DESC) AS rn FROM v_messages WHERE \"$type\" = 'CandidateProfile'), recent_apps AS (SELECT json_extract(raw_json, '$.fields.candidate_id') AS candidate_id, GROUP_CONCAT(DISTINCT LOWER(json_extract(raw_json, '$.fields.company_key'))) AS applied_companies_csv FROM v_messages WHERE \"$type\" = 'ApplicationRecord' AND datetime(\"$when\") >= datetime('now', '-60 days') AND json_extract(raw_json, '$.fields.status') != 'ignore' GROUP BY candidate_id), recent_disp AS (SELECT json_extract(raw_json, '$.fields.candidate_id') AS candidate_id, GROUP_CONCAT(DISTINCT LOWER(json_extract(raw_json, '$.fields.url'))) AS triaged_urls_csv FROM v_messages WHERE \"$type\" = 'JobDispositionEvent' AND datetime(\"$when\") >= datetime('now', '-30 days') GROUP BY candidate_id), recent_scored AS (SELECT json_extract(raw_json, '$.fields.candidate_id') AS candidate_id, GROUP_CONCAT(DISTINCT LOWER(json_extract(raw_json, '$.fields.url'))) AS seen_urls_csv FROM v_messages WHERE \"$type\" = 'ScoredJobOpportunity' AND datetime(\"$when\") >= datetime('now', '-14 days') GROUP BY candidate_id) SELECT p.candidate_id, p.full_name, p.email, p.city, p.country, p.remote_regions_csv, p.allow_remote, p.allow_hybrid, p.allow_onsite, p.allow_freelance, p.spoken_languages_csv, p.primary_category, p.tier1_roles_csv, p.tier2_roles_csv, p.core_skills_csv, p.bonus_skills_csv, p.reject_title_keywords_csv, p.former_employers_csv, p.alert_threshold, p.cv_summary, COALESCE(a.applied_companies_csv, '') AS applied_companies_csv, COALESCE(d.triaged_urls_csv, '') AS triaged_urls_csv, COALESCE(s.seen_urls_csv, '') AS seen_urls_csv FROM latest_profiles p LEFT JOIN recent_apps a ON p.candidate_id = a.candidate_id LEFT JOIN recent_disp d ON p.candidate_id = d.candidate_id LEFT JOIN recent_scored s ON p.candidate_id = s.candidate_id WHERE p.rn = 1 LIMIT 50",
+        "trigger_condition": "has(payload.title) && string(payload.title).trim() != '' && has(payload.url) && has(db.rows) && size(db.rows) > 0 && cel.bind(url_low, string(payload.url).lowerAscii(), cel.bind(title_low, string(payload.title).lowerAscii(), cel.bind(loc_low, string(payload.location).lowerAscii(), cel.bind(comp_key, string(payload.company_key).lowerAscii(), cel.bind(comb, (string(payload.title) + ' ' + string(payload.location) + ' ' + (has(payload.description) ? string(payload.description) : '')).lowerAscii(), !(['jobsora.com', 'jobijoba.es', 'jooble.org', 'trabajo.org', 'jobleads.com', 'bebee.com', 'opcionempleo.com'].exists(agg, url_low.contains(agg))) && dyn(db.rows).exists(p, string(p.fields.candidate_id) == string(payload.candidate_id) && !(string(p.fields.reject_title_keywords_csv) != '' && string(p.fields.reject_title_keywords_csv).lowerAscii().split(',').exists(rk, rk.trim() != '' && title_low.contains(rk.trim()))) && !(string(p.fields.former_employers_csv) != '' && string(p.fields.former_employers_csv).lowerAscii().split(',').exists(fe, fe.trim() != '' && comp_key.contains(fe.trim()))) && !(string(p.fields.applied_companies_csv) != '' && string(p.fields.applied_companies_csv).lowerAscii().split(',').exists(ac, ac.trim() != '' && (comp_key == ac.trim() || comp_key.contains(ac.trim())))) && !(string(p.fields.triaged_urls_csv) != '' && string(p.fields.triaged_urls_csv).lowerAscii().split(',').exists(tu, tu.trim() != '' && url_low == tu.trim())) && !(has(p.fields.seen_urls_csv) && string(p.fields.seen_urls_csv) != '' && string(p.fields.seen_urls_csv).lowerAscii().split(',').exists(su, su.trim() != '' && url_low == su.trim())) && (string(p.fields.tier1_roles_csv).lowerAscii().split(',').exists(r1, r1.trim() != '' && title_low.contains(r1.trim())) || (string(p.fields.tier2_roles_csv) != '' && string(p.fields.tier2_roles_csv).lowerAscii().split(',').exists(r2, r2.trim() != '' && title_low.contains(r2.trim()))) || title_low.contains(string(p.fields.primary_category).lowerAscii()) || string(p.fields.core_skills_csv).lowerAscii().split(',').exists(sk, sk.trim() != '' && title_low.contains(sk.trim()))) && ((int(p.fields.allow_remote) > 0 && (comb.contains('remote') || comb.contains('remoto') || comb.contains('teletrabajo') || (has(payload.work_model_hint) && string(payload.work_model_hint) == 'remote')) && string(p.fields.remote_regions_csv).lowerAscii().split(',').exists(reg, reg.trim() != '' && (loc_low.contains(reg.trim()) || loc_low.contains('worldwide') || loc_low.contains('anywhere') || loc_low.contains('global')))) || ((int(p.fields.allow_hybrid) > 0 || int(p.fields.allow_onsite) > 0) && string(p.fields.city) != '' && loc_low.contains(string(p.fields.city).lowerAscii())))))))))",
+        "output_message_type": "QualifiedJobCandidate",
+        "transformation_expression": {
+          "$producer": "string(payload.candidate_id)",
+          "job_id": "string(payload.job_id)",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "string(payload.source)",
+          "company": "string(payload.company)",
+          "company_key": "string(payload.company_key)",
+          "title": "string(payload.title)",
+          "location": "string(payload.location)",
+          "url": "string(payload.url)",
+          "date_posted": "has(payload.date_posted) ? string(payload.date_posted) : ''",
+          "salary_text": "has(payload.salary_text) ? string(payload.salary_text) : 'Not listed'",
+          "description": "has(payload.description) ? (size(string(payload.description)) > 1400 ? string(payload.description).substring(0, 1400) : string(payload.description)) : ''",
+          "taxonomy_tags": "cel.bind(t, string(payload.title).lowerAscii(), ((t.contains('backend') || t.contains('python') || t.contains('golang') || t.contains('java') || t.contains('node') || t.contains('api')) ? 'Backend,' : '') + ((t.contains(' ai') || t.startsWith('ai ') || t.contains('llm') || t.contains('machine learning') || t.contains('genai')) ? 'AI,' : '') + ((t.contains('android') || t.contains('kotlin')) ? 'Android,' : '') + ((t.contains('ios') || t.contains('swift')) ? 'iOS,' : '') + ((t.contains('full-stack') || t.contains('fullstack') || t.contains('full stack')) ? 'Full-stack,' : '') + ((t.contains('devops') || t.contains('sre') || t.contains('platform') || t.contains('cloud')) ? 'DevOps,' : '') + ((t.contains('qa') || t.contains('sdet') || t.contains('test')) ? 'QA,' : '') + ((t.contains('product')) ? 'Product,' : '') + 'Tech')",
+          "seniority_level": "cel.bind(t, string(payload.title).lowerAscii(), (t.contains('junior') || t.contains('jr.') || t.contains('entry') || t.contains('graduate')) ? 'Junior' : ((t.contains('senior') || t.contains('sr.') || t.contains('staff') || t.contains('principal') || t.contains('lead') || t.contains('architect') || t.contains('head') || t.contains('director')) ? 'Senior' : ((t.contains('mid') || t.contains('intermediate')) ? 'Mid' : 'Unknown')))",
+          "heuristic_score": "cel.bind(ps, dyn(db.rows).filter(p, string(p.fields.candidate_id) == string(payload.candidate_id)), cel.bind(p, ps[0], cel.bind(t, string(payload.title).lowerAscii(), cel.bind(comb, (string(payload.title) + ' ' + string(payload.location) + ' ' + (has(payload.description) ? string(payload.description) : '')).lowerAscii(), cel.bind(base_s, (string(p.fields.tier1_roles_csv).lowerAscii().split(',').exists(r1, r1.trim() != '' && t.contains(r1.trim())) || t.contains(string(p.fields.primary_category).lowerAscii())) ? 72.0 : ((string(p.fields.tier2_roles_csv) != '' && string(p.fields.tier2_roles_csv).lowerAscii().split(',').exists(r2, r2.trim() != '' && t.contains(r2.trim()))) ? 64.0 : 54.0), cel.bind(core_hits, size(string(p.fields.core_skills_csv).lowerAscii().split(',').filter(sk, sk.trim() != '' && comb.contains(sk.trim()))), cel.bind(bonus_hits, string(p.fields.bonus_skills_csv) != '' ? size(string(p.fields.bonus_skills_csv).lowerAscii().split(',').filter(bk, bk.trim() != '' && comb.contains(bk.trim()))) : 0, ai.round(ai.clamp(base_s + math.least(20.0, double(core_hits) * 4.0) + math.least(8.0, double(bonus_hits) * 2.0), 0.0, 100.0), 1))))))))",
+          "freelance_detected": "cel.bind(comb, (string(payload.title) + ' ' + string(payload.location) + ' ' + (has(payload.description) ? string(payload.description) : '')).lowerAscii(), comb.contains('freelance') || comb.contains('b2b contract') || comb.contains('autonomo') || comb.contains('autónomo') || comb.contains('1099') || comb.contains('c2c') || comb.contains('independent contractor'))",
+          "allow_freelance": "cel.bind(ps, dyn(db.rows).filter(p, string(p.fields.candidate_id) == string(payload.candidate_id)), int(ps[0].fields.allow_freelance) > 0)",
+          "language_blocker": "cel.bind(ps, dyn(db.rows).filter(p, string(p.fields.candidate_id) == string(payload.candidate_id)), cel.bind(spoken, string(ps[0].fields.spoken_languages_csv).lowerAscii(), cel.bind(comb, (string(payload.title) + ' ' + (has(payload.description) ? string(payload.description) : '')).lowerAscii(), (!spoken.contains('german') && (comb.contains('fluent german') || comb.contains('german required') || comb.contains('fließend deutsch') || comb.contains('deutschkenntnisse'))) ? 'German' : ((!spoken.contains('french') && (comb.contains('fluent french') || comb.contains('french required') || comb.contains('français courant'))) ? 'French' : ((!spoken.contains('dutch') && (comb.contains('fluent dutch') || comb.contains('dutch required') || comb.contains('nederlands vereist'))) ? 'Dutch' : '')))))",
+          "candidate_context": "cel.bind(ps, dyn(db.rows).filter(p, string(p.fields.candidate_id) == string(payload.candidate_id)), cel.bind(p, ps[0], 'Candidate: ' + string(p.fields.full_name) + ' (' + string(p.fields.city) + ', ' + string(p.fields.country) + '). Languages: ' + string(p.fields.spoken_languages_csv) + '. Allowed remote regions: ' + string(p.fields.remote_regions_csv) + '. Remote=' + string(int(p.fields.allow_remote) > 0) + ', Hybrid=' + string(int(p.fields.allow_hybrid) > 0) + ', Onsite=' + string(int(p.fields.allow_onsite) > 0) + ', Freelance=' + string(int(p.fields.allow_freelance) > 0) + '. Primary: ' + string(p.fields.primary_category) + '. Tier1 Roles: ' + string(p.fields.tier1_roles_csv) + '. Core Skills: ' + string(p.fields.core_skills_csv) + '. CV: ' + string(p.fields.cv_summary)))",
+          "candidate_email": "cel.bind(ps, dyn(db.rows).filter(p, string(p.fields.candidate_id) == string(payload.candidate_id)), string(ps[0].fields.email))",
+          "alert_threshold": "cel.bind(ps, dyn(db.rows).filter(p, string(p.fields.candidate_id) == string(payload.candidate_id)), double(ps[0].fields.alert_threshold))",
+          "latitude": "has(payload.latitude) ? double(payload.latitude) : 0.0",
+          "longitude": "has(payload.longitude) ? double(payload.longitude) : 0.0"
+        }
+      },
+      {
+        "reactor_id": "jobscout-scoring-fusion",
+        "input_message_type": "JobAISemanticVerdict",
+        "cron": "",
+        "trigger_condition": "has(payload.job_id) && has(payload.ai_fit_score) && has(payload.heuristic_score)",
+        "context_query": "",
+        "output_message_type": "ScoredJobOpportunity",
+        "transformation_expression": {
+          "$producer": "string(payload.candidate_id)",
+          "job_id": "string(payload.job_id)",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "string(payload.source)",
+          "company": "string(payload.company)",
+          "company_key": "string(payload.company_key)",
+          "title": "string(payload.title)",
+          "location": "string(payload.location)",
+          "url": "string(payload.url)",
+          "date_posted": "has(payload.date_posted) ? string(payload.date_posted) : ''",
+          "salary_text": "has(payload.salary_text) ? string(payload.salary_text) : 'Not listed'",
+          "taxonomy_tags": "string(payload.taxonomy_tags)",
+          "seniority_level": "string(payload.seniority_level)",
+          "work_model_truth": "string(payload.work_model_truth)",
+          "heuristic_score": "ai.round(ai.clamp(double(payload.heuristic_score), 0.0, 100.0), 1)",
+          "ai_fit_score": "ai.round(ai.clamp(double(payload.ai_fit_score), 0.0, 100.0), 1)",
+          "final_score": "cel.bind(fl_disq, bool(payload.is_freelance) && !bool(payload.allow_freelance), cel.bind(loc_inelig, string(payload.work_model_truth) in ['remote_other_region', 'hybrid_outside_city', 'onsite_outside_city'], cel.bind(blended, 0.65 * double(payload.ai_fit_score) + 0.35 * double(payload.heuristic_score), cel.bind(capped_loc, loc_inelig ? math.least(blended, 25.0) : blended, cel.bind(capped_lang, !bool(payload.language_ok) ? math.least(capped_loc, 28.0) : capped_loc, fl_disq ? 0.0 : ai.round(ai.clamp(capped_lang, 0.0, 100.0), 1))))))",
+          "fit_tier": "cel.bind(fl_disq, bool(payload.is_freelance) && !bool(payload.allow_freelance), cel.bind(loc_inelig, string(payload.work_model_truth) in ['remote_other_region', 'hybrid_outside_city', 'onsite_outside_city'], cel.bind(blended, 0.65 * double(payload.ai_fit_score) + 0.35 * double(payload.heuristic_score), cel.bind(capped_loc, loc_inelig ? math.least(blended, 25.0) : blended, cel.bind(capped_lang, !bool(payload.language_ok) ? math.least(capped_loc, 28.0) : capped_loc, cel.bind(fs, fl_disq ? 0.0 : ai.round(ai.clamp(capped_lang, 0.0, 100.0), 1), (fl_disq || loc_inelig || !bool(payload.language_ok)) ? 'disqualified' : (fs >= 80.0 ? 'top_match' : (fs >= 65.0 ? 'strong_match' : 'borderline'))))))))",
+          "needs_manual_check": "string(payload.work_model_truth) == 'unclear'",
+          "is_disqualified": "(bool(payload.is_freelance) && !bool(payload.allow_freelance)) || (string(payload.work_model_truth) in ['remote_other_region', 'hybrid_outside_city', 'onsite_outside_city']) || !bool(payload.language_ok)",
+          "fit_summary": "((bool(payload.is_freelance) && !bool(payload.allow_freelance)) ? '[DISQUALIFIED: Freelance/B2B] ' : ((string(payload.work_model_truth) in ['remote_other_region', 'hybrid_outside_city', 'onsite_outside_city']) ? '[DISQUALIFIED: Location/Model] ' : (!bool(payload.language_ok) ? '[DISQUALIFIED: Language Blocker] ' : ''))) + string(payload.ai_verdict) + ' (Heuristic=' + string(ai.round(double(payload.heuristic_score), 1)) + ', AI=' + string(ai.round(double(payload.ai_fit_score), 1)) + ')'",
+          "candidate_email": "has(payload.candidate_email) ? string(payload.candidate_email) : ''",
+          "alert_threshold": "has(payload.alert_threshold) ? double(payload.alert_threshold) : 75.0",
+          "latitude": "has(payload.latitude) ? double(payload.latitude) : 0.0",
+          "longitude": "has(payload.longitude) ? double(payload.longitude) : 0.0"
+        }
+      },
+      {
+        "reactor_id": "jobscout-alert-dispatcher",
+        "input_message_type": "ScoredJobOpportunity",
+        "cron": "",
+        "trigger_condition": "has(payload.final_score) && !bool(payload.is_disqualified) && double(payload.final_score) >= (has(payload.alert_threshold) ? double(payload.alert_threshold) : 75.0)",
+        "context_query": "",
+        "output_message_type": "JobMatchAlert",
+        "transformation_expression": {
+          "$producer": "string(payload.candidate_id)",
+          "alert_id": "'alert-' + string(payload.job_id)",
+          "job_id": "string(payload.job_id)",
+          "candidate_id": "string(payload.candidate_id)",
+          "recipient_email": "has(payload.candidate_email) && string(payload.candidate_email) != '' ? string(payload.candidate_email) : 'candidate@jobscout.local'",
+          "company": "string(payload.company)",
+          "title": "string(payload.title)",
+          "url": "string(payload.url)",
+          "final_score": "double(payload.final_score)",
+          "fit_tier": "string(payload.fit_tier)",
+          "summary": "string(payload.fit_summary)"
+        }
+      },
+      {
+        "reactor_id": "jobscout-email-alert-bridge",
+        "input_message_type": "JobMatchAlert",
+        "cron": "",
+        "trigger_condition": "has(payload.recipient_email) && string(payload.recipient_email) != ''",
+        "context_query": "",
+        "output_message_type": "SendEmailRequest",
+        "transformation_expression": {
+          "to": "string(payload.recipient_email)",
+          "subject": "'[MAS-JobScout] ' + string(payload.fit_tier).upperAscii() + ' (' + string(payload.final_score) + '/100) — ' + string(payload.company) + ' | ' + string(payload.title)",
+          "body_text": "'MAS-JobScout High-Fit Opportunity Alert\\nCompany: ' + string(payload.company) + '\\nRole: ' + string(payload.title) + '\\nComposite Score: ' + string(payload.final_score) + '/100 (' + string(payload.fit_tier) + ')\\nDirect Link: ' + string(payload.url) + '\\nVerdict: ' + string(payload.summary)",
+          "body_html": "'<h3>MAS-JobScout High-Fit Opportunity</h3><p><b>' + string(payload.company) + '</b> — ' + string(payload.title) + '</p><p><b>Score:</b> ' + string(payload.final_score) + '/100 (' + string(payload.fit_tier) + ')</p><p><b>Verdict:</b> ' + string(payload.summary) + '</p><p><a href=\"' + string(payload.url) + '\">Apply Directly</a></p>'",
+          "attachments": "[]"
+        }
+      },
+      {
+        "reactor_id": "jobscout-triage-to-application",
+        "input_message_type": "JobDispositionEvent",
+        "cron": "",
+        "trigger_condition": "has(payload.action) && string(payload.action) in ['applied', 'interview_booked']",
+        "context_query": "",
+        "output_message_type": "ApplicationRecord",
+        "transformation_expression": {
+          "$producer": "string(payload.company_key)",
+          "candidate_id": "string(payload.candidate_id)",
+          "company_name": "string(payload.company)",
+          "company_key": "string(payload.company_key)",
+          "role_title": "string(payload.title)",
+          "status": "string(payload.action) == 'interview_booked' ? 'in_process' : 'applied_pending'",
+          "source_portal": "'Bindu Triage'",
+          "date_applied": "now().substring(0, 10)",
+          "last_update_date": "now().substring(0, 10)",
+          "follow_up_days": "string(payload.action) == 'interview_booked' ? 3 : 7",
+          "reason": "has(payload.notes) && string(payload.notes) != '' ? string(payload.notes) : 'Recorded from JobDispositionEvent triage.'"
+        }
+      },
+      {
+        "reactor_id": "jobscout-followup-scheduler",
+        "input_message_type": "ApplicationRecord",
+        "cron": "",
+        "trigger_condition": "has(payload.status) && string(payload.status) in ['applied_pending', 'viewed', 'in_process'] && has(payload.follow_up_days) && int(payload.follow_up_days) > 0",
+        "context_query": "",
+        "output_message_type": "SystemScheduledEvent",
+        "transformation_expression": {
+          "$producer": "string(payload.company_key)",
+          "action": "'jobscout_application_followup'",
+          "schedule_type": "'delay'",
+          "delay_seconds": "int(payload.follow_up_days) * 86400",
+          "missed_policy": "'run_immediately'",
+          "custom_payload": "'{\"company_key\":\"' + string(payload.company_key) + '\",\"company_name\":\"' + string(payload.company_name) + '\",\"role_title\":\"' + string(payload.role_title) + '\"}'"
+        }
+      },
+      {
+        "reactor_id": "jobscout-followup-notifier",
+        "input_message_type": "SystemCronJob",
+        "cron": "",
+        "trigger_condition": "has(payload.action) && string(payload.action) == 'jobscout_application_followup' && ('$producer' in head) && has(db.rows) && dyn(db.rows).exists(r, has(r.fields.company_key) && string(r.fields.company_key) == string(head['$producer']) && string(r.fields.status) in ['applied_pending', 'viewed', 'in_process'])",
+        "context_query": "WITH latest_apps AS (SELECT json_extract(raw_json, '$.fields.company_key') AS company_key, json_extract(raw_json, '$.fields.company_name') AS company_name, json_extract(raw_json, '$.fields.role_title') AS role_title, json_extract(raw_json, '$.fields.status') AS status, ROW_NUMBER() OVER (PARTITION BY json_extract(raw_json, '$.fields.company_key') ORDER BY datetime(\"$when\") DESC) AS rn FROM v_messages WHERE \"$type\" = 'ApplicationRecord') SELECT company_key, company_name, role_title, status FROM latest_apps WHERE rn = 1 LIMIT 100",
+        "output_message_type": "ApplicationFollowUpDue",
+        "transformation_expression": {
+          "$producer": "string(head['$producer'])",
+          "followup_id": "'fup-' + string(head['$producer']) + '-' + (has(payload.actual_time) && string(payload.actual_time) != '' ? string(payload.actual_time) : now())",
+          "company_key": "string(head['$producer'])",
+          "company_name": "cel.bind(m, dyn(db.rows).filter(r, string(r.fields.company_key) == string(head['$producer'])), size(m) > 0 ? string(m[0].fields.company_name) : string(head['$producer']))",
+          "role_title": "cel.bind(m, dyn(db.rows).filter(r, string(r.fields.company_key) == string(head['$producer'])), size(m) > 0 ? string(m[0].fields.role_title) : 'Target Role')",
+          "current_status": "cel.bind(m, dyn(db.rows).filter(r, string(r.fields.company_key) == string(head['$producer'])), size(m) > 0 ? string(m[0].fields.status) : 'applied_pending')",
+          "due_since": "has(payload.actual_time) && string(payload.actual_time) != '' ? string(payload.actual_time) : now()",
+          "summary": "cel.bind(m, dyn(db.rows).filter(r, string(r.fields.company_key) == string(head['$producer'])), 'No final resolution yet for ' + (size(m) > 0 ? string(m[0].fields.company_name) : string(head['$producer'])) + ' (' + (size(m) > 0 ? string(m[0].fields.role_title) : 'Target Role') + '). Send a polite follow-up note or check recruiter status.')"
+        }
+      },
+      {
+        "reactor_id": "jobscout-geolocagram-projector",
+        "input_message_type": "ScoredJobOpportunity",
+        "cron": "",
+        "trigger_condition": "!bool(payload.is_disqualified) && has(payload.latitude) && has(payload.longitude) && (double(payload.latitude) != 0.0 || double(payload.longitude) != 0.0)",
+        "context_query": "",
+        "output_message_type": "NodeGeoLocation",
+        "transformation_expression": {
+          "$producer": "string(payload.job_id)",
+          "$locagram": "'/jobscout/opportunities/' + string(payload.job_id)",
+          "$geojson": "'{\"type\":\"Point\",\"coordinates\":[' + string(payload.longitude) + ',' + string(payload.latitude) + ']}'",
+          "address": "string(payload.company) + ' — ' + string(payload.title) + ' [' + string(payload.final_score) + '/100 | ' + string(payload.work_model_truth) + '] ' + string(payload.url)",
+          "color": "string(payload.fit_tier) == 'top_match' ? '#198754' : (string(payload.fit_tier) == 'strong_match' ? '#0d6efd' : '#ffc107')"
+        }
+      }
+    ]
+  }
+}

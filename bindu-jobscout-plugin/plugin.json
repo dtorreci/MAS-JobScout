@@ -1,0 +1,24 @@
+{
+  "id": "bindu-jobscout-plugin",
+  "name": "MAS-JobScout — Integrated PDF CV Text Extractor & Multi-Source 1-to-N Job Fan-Out BPR Plugin",
+  "version": "1.0.0",
+  "runtime": "bpr",
+  "in": [
+    "CandidateCVFileRequest",
+    "JobSweepRequest"
+  ],
+  "out": [
+    "RawCVSubmission",
+    "RawJobPosting"
+  ],
+  "capabilities": [
+    "timer:cron",
+    "error:event"
+  ],
+  "schedules": [
+    {
+      "cron": "0 0 */6 * * *",
+      "trigger": "scheduled-sweep"
+    }
+  ]
+}

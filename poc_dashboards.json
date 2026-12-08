@@ -1,0 +1,216 @@
+{
+  "dashboards": [
+    {
+      "$type": "DashboardDefinition",
+      "$group": "dashboard",
+      "$producer": "jobscout-opportunities-feed",
+      "$id": "jobscout-opportunities-feed",
+      "fields": {
+        "id": "jobscout-opportunities-feed",
+        "name": "\u2b50 MAS-JobScout \u2014 Ranked Verified Job Opportunities",
+        "query": {
+          "sql": "SELECT \"$when\" AS scored_at, json_extract(raw_json, '$.fields.company') AS company, json_extract(raw_json, '$.fields.title') AS title, CAST(json_extract(raw_json, '$.fields.final_score') AS REAL) AS final_score, json_extract(raw_json, '$.fields.fit_tier') AS fit_tier, json_extract(raw_json, '$.fields.work_model_truth') AS work_model, json_extract(raw_json, '$.fields.seniority_level') AS seniority, json_extract(raw_json, '$.fields.taxonomy_tags') AS tags, json_extract(raw_json, '$.fields.salary_text') AS salary, json_extract(raw_json, '$.fields.source') AS source, json_extract(raw_json, '$.fields.url') AS url, json_extract(raw_json, '$.fields.fit_summary') AS fit_summary FROM v_messages WHERE \"$type\" = 'ScoredJobOpportunity' AND COALESCE(CAST(json_extract(raw_json, '$.fields.is_disqualified') AS INTEGER), 0) = 0 ORDER BY final_score DESC, \"$when\" DESC LIMIT 100"
+        },
+        "labels": {
+          "scored_at": "Scored At",
+          "company": "Company",
+          "title": "Role Title",
+          "final_score": "Match Score (0-100)",
+          "fit_tier": "Fit Tier",
+          "work_model": "Verified Work Model",
+          "seniority": "Level",
+          "tags": "Field Tags",
+          "salary": "Salary",
+          "source": "Source",
+          "url": "Direct Link",
+          "fit_summary": "Fit Verdict"
+        },
+        "view": {
+          "type": "table",
+          "title": "Top Verified & Unapplied Job Opportunities",
+          "chart_type": "table",
+          "x": "scored_at",
+          "y": [
+            "final_score",
+            "fit_tier"
+          ]
+        }
+      }
+    },
+    {
+      "$type": "DashboardDefinition",
+      "$group": "dashboard",
+      "$producer": "jobscout-score-distribution",
+      "$id": "jobscout-score-distribution",
+      "fields": {
+        "id": "jobscout-score-distribution",
+        "name": "\ud83d\udcca MAS-JobScout \u2014 Average Fit Score & Volume by Source",
+        "query": {
+          "sql": "SELECT json_extract(raw_json, '$.fields.source') AS source, COUNT(*) AS scored_count, ROUND(AVG(CAST(json_extract(raw_json, '$.fields.final_score') AS REAL)), 1) AS avg_score FROM v_messages WHERE \"$type\" = 'ScoredJobOpportunity' GROUP BY source ORDER BY avg_score DESC"
+        },
+        "labels": {
+          "source": "Discovery Source",
+          "scored_count": "Scored Opportunities",
+          "avg_score": "Average Fit Score"
+        },
+        "view": {
+          "type": "bar",
+          "title": "Source Signal Quality: Average Match Score vs. Volume",
+          "chart_type": "bar",
+          "x": "source",
+          "y": [
+            "avg_score",
+            "scored_count"
+          ]
+        }
+      }
+    },
+    {
+      "$type": "DashboardDefinition",
+      "$group": "dashboard",
+      "$producer": "jobscout-discovery-funnel",
+      "$id": "jobscout-discovery-funnel",
+      "fields": {
+        "id": "jobscout-discovery-funnel",
+        "name": "\ud83e\uddea MAS-JobScout \u2014 Zero-AI Noise Filtering & Pipeline Funnel",
+        "query": {
+          "sql": "SELECT \"$type\" AS stage, COUNT(*) AS event_count FROM v_messages WHERE \"$type\" IN ('RawJobPosting', 'QualifiedJobCandidate', 'JobAISemanticVerdict', 'ScoredJobOpportunity', 'JobMatchAlert') GROUP BY \"$type\" ORDER BY CASE \"$type\" WHEN 'RawJobPosting' THEN 1 WHEN 'QualifiedJobCandidate' THEN 2 WHEN 'JobAISemanticVerdict' THEN 3 WHEN 'ScoredJobOpportunity' THEN 4 ELSE 5 END"
+        },
+        "labels": {
+          "stage": "Pipeline Stage",
+          "event_count": "Messages Processed"
+        },
+        "view": {
+          "type": "bar",
+          "title": "Deterministic Sandwich Funnel (Raw -> Zero-AI Gate -> AI -> Scored -> Alerts)",
+          "chart_type": "bar",
+          "x": "stage",
+          "y": [
+            "event_count"
+          ]
+        }
+      }
+    },
+    {
+      "$type": "DashboardDefinition",
+      "$group": "dashboard",
+      "$producer": "jobscout-application-tracker",
+      "$id": "jobscout-application-tracker",
+      "fields": {
+        "id": "jobscout-application-tracker",
+        "name": "\ud83d\udccb MAS-JobScout \u2014 60-Day Application Pipeline Tracker",
+        "query": {
+          "sql": "WITH latest_apps AS (SELECT json_extract(raw_json, '$.fields.company_name') AS company_name, json_extract(raw_json, '$.fields.company_key') AS company_key, json_extract(raw_json, '$.fields.role_title') AS role_title, json_extract(raw_json, '$.fields.status') AS status, json_extract(raw_json, '$.fields.source_portal') AS source_portal, json_extract(raw_json, '$.fields.date_applied') AS date_applied, json_extract(raw_json, '$.fields.last_update_date') AS last_update_date, json_extract(raw_json, '$.fields.reason') AS reason, ROW_NUMBER() OVER (PARTITION BY json_extract(raw_json, '$.fields.company_key') ORDER BY datetime(\"$when\") DESC) AS rn FROM v_messages WHERE \"$type\" = 'ApplicationRecord' AND json_extract(raw_json, '$.fields.status') != 'ignore') SELECT company_name, role_title, status, source_portal, date_applied, last_update_date, reason FROM latest_apps WHERE rn = 1 ORDER BY last_update_date DESC LIMIT 100"
+        },
+        "labels": {
+          "company_name": "Company",
+          "role_title": "Role",
+          "status": "Status",
+          "source_portal": "Portal",
+          "date_applied": "Applied On",
+          "last_update_date": "Last Update",
+          "reason": "Notes / Classifier Reason"
+        },
+        "view": {
+          "type": "table",
+          "title": "Latest Status per Applied Company (Deduplication Ledger)",
+          "chart_type": "table",
+          "x": "last_update_date",
+          "y": [
+            "status"
+          ]
+        }
+      }
+    },
+    {
+      "$type": "DashboardDefinition",
+      "$group": "dashboard",
+      "$producer": "jobscout-followup-queue",
+      "$id": "jobscout-followup-queue",
+      "fields": {
+        "id": "jobscout-followup-queue",
+        "name": "\u23f0 MAS-JobScout \u2014 Pending Application Follow-Up Reminders",
+        "query": {
+          "sql": "SELECT \"$when\" AS triggered_at, json_extract(raw_json, '$.fields.company_name') AS company_name, json_extract(raw_json, '$.fields.role_title') AS role_title, json_extract(raw_json, '$.fields.current_status') AS current_status, json_extract(raw_json, '$.fields.due_since') AS due_since, json_extract(raw_json, '$.fields.summary') AS summary FROM v_messages WHERE \"$type\" = 'ApplicationFollowUpDue' ORDER BY \"$when\" DESC LIMIT 50"
+        },
+        "labels": {
+          "triggered_at": "Reminder Emitted",
+          "company_name": "Company",
+          "role_title": "Role",
+          "current_status": "Open Status",
+          "due_since": "Due Since",
+          "summary": "Action Needed"
+        },
+        "view": {
+          "type": "table",
+          "title": "Proactive Application Follow-Up Queue (ScheduledEventPlugin)",
+          "chart_type": "table",
+          "x": "triggered_at",
+          "y": [
+            "current_status"
+          ]
+        }
+      }
+    },
+    {
+      "$type": "DashboardDefinition",
+      "$group": "dashboard",
+      "$producer": "jobscout-triage-log",
+      "$id": "jobscout-triage-log",
+      "fields": {
+        "id": "jobscout-triage-log",
+        "name": "\ud83c\udff7\ufe0f MAS-JobScout \u2014 Candidate Triage Audit Trail",
+        "query": {
+          "sql": "SELECT \"$when\" AS triaged_at, json_extract(raw_json, '$.fields.action') AS action, json_extract(raw_json, '$.fields.company') AS company, json_extract(raw_json, '$.fields.title') AS title, json_extract(raw_json, '$.fields.url') AS url, json_extract(raw_json, '$.fields.notes') AS notes FROM v_messages WHERE \"$type\" = 'JobDispositionEvent' ORDER BY \"$when\" DESC LIMIT 100"
+        },
+        "labels": {
+          "triaged_at": "Timestamp",
+          "action": "Triage Action",
+          "company": "Company",
+          "title": "Role",
+          "url": "Posting URL",
+          "notes": "Notes"
+        },
+        "view": {
+          "type": "table",
+          "title": "Immutable Shortlist / Applied / Hidden Triage Ledger",
+          "chart_type": "table",
+          "x": "triaged_at",
+          "y": [
+            "action"
+          ]
+        }
+      }
+    },
+    {
+      "$type": "DashboardDefinition",
+      "$group": "dashboard",
+      "$producer": "jobscout-geolocagram-map",
+      "$id": "jobscout-geolocagram-map",
+      "fields": {
+        "id": "jobscout-geolocagram-map",
+        "name": "\ud83d\uddfa\ufe0f MAS-JobScout \u2014 Global Opportunity Geo-Locagram Map",
+        "query": {
+          "sql": "WITH ranked AS (SELECT \"$producer\" AS job_key, \"$when\" AS timestamp, json_extract(raw_json, '$.fields.address') AS summary, json_extract(raw_json, '$.fields.color') AS fit_color, CAST(json_extract(raw_json, '$.$where.geojson.coordinates[0]') AS REAL) AS longitude, CAST(json_extract(raw_json, '$.$where.geojson.coordinates[1]') AS REAL) AS latitude, ROW_NUMBER() OVER (PARTITION BY \"$producer\" ORDER BY datetime(\"$when\") DESC) AS rn FROM v_messages WHERE \"$type\" = 'NodeGeoLocation' AND json_extract(raw_json, '$.$where.locagram') LIKE '/jobscout/%') SELECT timestamp, job_key, summary, fit_color, longitude, latitude FROM ranked WHERE rn = 1 AND longitude IS NOT NULL AND latitude IS NOT NULL"
+        },
+        "labels": {
+          "timestamp": "Scored At",
+          "job_key": "Opportunity ID",
+          "summary": "Role & Fit Summary",
+          "fit_color": "Fit Color",
+          "longitude": "Longitude (WGS84)",
+          "latitude": "Latitude (WGS84)"
+        },
+        "view": {
+          "type": "map",
+          "title": "Geo-Locagram — Spatial View of Verified Job Opportunities",
+          "chart_type": "map",
+          "x": "longitude",
+          "y": [
+            "latitude"
+          ]
+        }
+      }
+    }
+  ]
+}

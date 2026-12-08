@@ -1,0 +1,778 @@
+{
+  "$type": "RESTReactorSet",
+  "$node-dest": "root",
+  "$group": "mesh",
+  "$producer": "root",
+  "$user": "admin",
+  "$when": "2026-12-08T22:30:00Z",
+  "fields": {
+    "gateway_node_id": "root",
+    "reactors": [
+      {
+        "reactor_id": "jobscout-rest-himalayas",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) in ['himalayas', 'all_boards']",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://himalayas.app/jobs/api?limit=20&offset=' + string(has(payload.item_index) ? int(payload.item_index) : 0)",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "12s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'himalayas'",
+          "job_id": "has(resp.body.jobs) && size(resp.body.jobs) > 0 && has(resp.body.jobs[0].guid) ? ('himalayas-' + string(resp.body.jobs[0].guid)) : ('himalayas-' + (has(resp.body.jobs) && size(resp.body.jobs) > 0 && has(resp.body.jobs[0].companySlug) ? string(resp.body.jobs[0].companySlug) : 'item') + '-' + string(has(payload.item_index) ? int(payload.item_index) : 0))",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'Himalayas'",
+          "company": "has(resp.body.jobs) && size(resp.body.jobs) > 0 && has(resp.body.jobs[0].companyName) ? string(resp.body.jobs[0].companyName) : 'Unknown'",
+          "company_key": "has(resp.body.jobs) && size(resp.body.jobs) > 0 && has(resp.body.jobs[0].companyName) ? string(resp.body.jobs[0].companyName).lowerAscii().replace(' ', '').replace('-', '').replace('.', '') : 'unknown'",
+          "title": "has(resp.body.jobs) && size(resp.body.jobs) > 0 && has(resp.body.jobs[0].title) ? string(resp.body.jobs[0].title) : ''",
+          "location": "has(resp.body.jobs) && size(resp.body.jobs) > 0 && has(resp.body.jobs[0].locationRestrictions) && size(resp.body.jobs[0].locationRestrictions) > 0 ? (string(resp.body.jobs[0].locationRestrictions[0]) + ' (100% remote)') : 'Worldwide (100% remote)'",
+          "country_code": "'GLOBAL'",
+          "work_model_hint": "'remote'",
+          "url": "has(resp.body.jobs) && size(resp.body.jobs) > 0 && has(resp.body.jobs[0].applicationLink) && string(resp.body.jobs[0].applicationLink) != '' ? string(resp.body.jobs[0].applicationLink) : (has(resp.body.jobs) && size(resp.body.jobs) > 0 && has(resp.body.jobs[0].guid) ? string(resp.body.jobs[0].guid) : 'https://himalayas.app/jobs')",
+          "date_posted": "has(resp.body.updatedAt) ? string(resp.body.updatedAt) : now()",
+          "salary_text": "has(resp.body.jobs) && size(resp.body.jobs) > 0 && has(resp.body.jobs[0].maxSalary) && resp.body.jobs[0].maxSalary != null ? ((has(resp.body.jobs[0].currency) && resp.body.jobs[0].currency != null ? string(resp.body.jobs[0].currency) + ' ' : '') + (has(resp.body.jobs[0].minSalary) && resp.body.jobs[0].minSalary != null ? string(resp.body.jobs[0].minSalary) + '-' : '') + string(resp.body.jobs[0].maxSalary)) : 'Not listed'",
+          "tags_csv": "has(resp.body.jobs) && size(resp.body.jobs) > 0 && has(resp.body.jobs[0].employmentType) ? string(resp.body.jobs[0].employmentType) : 'remote'",
+          "description": "has(resp.body.jobs) && size(resp.body.jobs) > 0 && has(resp.body.jobs[0].excerpt) ? (size(string(resp.body.jobs[0].excerpt)) > 1400 ? string(resp.body.jobs[0].excerpt).substring(0, 1400) : string(resp.body.jobs[0].excerpt)) : ''",
+          "latitude": "0.0",
+          "longitude": "0.0"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-remotive",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) in ['remotive', 'all_boards']",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://remotive.com/api/remote-jobs?category=' + (has(payload.category) && string(payload.category) != '' ? string(payload.category) : 'software-dev') + '&limit=20'",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "12s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'remotive'",
+          "job_id": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? ('remotive-' + string(resp.body.jobs[idx].id)) : 'remotive-empty')",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'Remotive'",
+          "company": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? string(resp.body.jobs[idx].company_name) : 'Unknown')",
+          "company_key": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? string(resp.body.jobs[idx].company_name).lowerAscii().replace(' ', '').replace('-', '').replace('.', '') : 'unknown')",
+          "title": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? string(resp.body.jobs[idx].title) : '')",
+          "location": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? ((has(resp.body.jobs[idx].candidate_required_location) && string(resp.body.jobs[idx].candidate_required_location) != '' ? string(resp.body.jobs[idx].candidate_required_location) : 'Worldwide') + ' (100% remote)') : 'Worldwide (100% remote)')",
+          "country_code": "'GLOBAL'",
+          "work_model_hint": "'remote'",
+          "url": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? string(resp.body.jobs[idx].url) : 'https://remotive.com')",
+          "date_posted": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].publication_date) ? string(resp.body.jobs[idx].publication_date) : now())",
+          "salary_text": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].salary) && string(resp.body.jobs[idx].salary) != '' ? string(resp.body.jobs[idx].salary) : 'Not listed')",
+          "tags_csv": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].category) ? string(resp.body.jobs[idx].category) : 'software-dev')",
+          "description": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].description) ? (size(string(resp.body.jobs[idx].description)) > 1400 ? string(resp.body.jobs[idx].description).substring(0, 1400) : string(resp.body.jobs[idx].description)) : '')",
+          "latitude": "0.0",
+          "longitude": "0.0"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-jobicy",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) in ['jobicy', 'all_boards']",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://jobicy.com/api/v2/remote-jobs?count=20&geo=' + (has(payload.geo) && string(payload.geo) != '' ? string(payload.geo) : 'emea')",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "12s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'jobicy'",
+          "job_id": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? ('jobicy-' + string(resp.body.jobs[idx].id)) : 'jobicy-empty')",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'Jobicy'",
+          "company": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? string(resp.body.jobs[idx].companyName) : 'Unknown')",
+          "company_key": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? string(resp.body.jobs[idx].companyName).lowerAscii().replace(' ', '').replace('-', '').replace('.', '') : 'unknown')",
+          "title": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? string(resp.body.jobs[idx].jobTitle) : '')",
+          "location": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? ((has(resp.body.jobs[idx].jobGeo) && string(resp.body.jobs[idx].jobGeo) != '' ? string(resp.body.jobs[idx].jobGeo) : 'EMEA') + ' (100% remote)') : 'EMEA (100% remote)')",
+          "country_code": "'GLOBAL'",
+          "work_model_hint": "'remote'",
+          "url": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? string(resp.body.jobs[idx].url) : 'https://jobicy.com')",
+          "date_posted": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].pubDate) ? string(resp.body.jobs[idx].pubDate) : now())",
+          "salary_text": "'Not listed'",
+          "tags_csv": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].jobLevel) ? string(resp.body.jobs[idx].jobLevel) : 'remote')",
+          "description": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].jobExcerpt) ? (size(string(resp.body.jobs[idx].jobExcerpt)) > 1400 ? string(resp.body.jobs[idx].jobExcerpt).substring(0, 1400) : string(resp.body.jobs[idx].jobExcerpt)) : '')",
+          "latitude": "0.0",
+          "longitude": "0.0"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-arbeitnow",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) in ['arbeitnow', 'all_boards']",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://www.arbeitnow.com/api/job-board-api'",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "12s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'arbeitnow'",
+          "job_id": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.data) && size(resp.body.data) > idx ? ('arbeitnow-' + string(resp.body.data[idx].slug)) : 'arbeitnow-empty')",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'Arbeitnow'",
+          "company": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.data) && size(resp.body.data) > idx ? string(resp.body.data[idx].company_name) : 'Unknown')",
+          "company_key": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.data) && size(resp.body.data) > idx ? string(resp.body.data[idx].company_name).lowerAscii().replace(' ', '').replace('-', '').replace('.', '') : 'unknown')",
+          "title": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.data) && size(resp.body.data) > idx ? string(resp.body.data[idx].title) : '')",
+          "location": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.data) && size(resp.body.data) > idx ? (string(resp.body.data[idx].location) + (has(resp.body.data[idx].remote) && bool(resp.body.data[idx].remote) ? ' (100% remote)' : '')) : 'Europe')",
+          "country_code": "'EU'",
+          "work_model_hint": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.data) && size(resp.body.data) > idx && has(resp.body.data[idx].remote) && bool(resp.body.data[idx].remote) ? 'remote' : 'unknown')",
+          "url": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.data) && size(resp.body.data) > idx ? string(resp.body.data[idx].url) : 'https://www.arbeitnow.com')",
+          "date_posted": "now()",
+          "salary_text": "'Not listed'",
+          "tags_csv": "'europe,ats'",
+          "description": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.data) && size(resp.body.data) > idx && has(resp.body.data[idx].description) ? (size(string(resp.body.data[idx].description)) > 1400 ? string(resp.body.data[idx].description).substring(0, 1400) : string(resp.body.data[idx].description)) : '')",
+          "latitude": "0.0",
+          "longitude": "0.0"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-remoteok",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) in ['remoteok', 'all_boards']",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://remoteok.com/api'",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "12s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'remoteok'",
+          "job_id": "cel.bind(idx, (has(payload.item_index) ? int(payload.item_index) : 0) + 1, size(resp.body) > idx && has(resp.body[idx].id) ? ('remoteok-' + string(resp.body[idx].id)) : 'remoteok-empty')",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'RemoteOK'",
+          "company": "cel.bind(idx, (has(payload.item_index) ? int(payload.item_index) : 0) + 1, size(resp.body) > idx && has(resp.body[idx].company) ? string(resp.body[idx].company) : 'Unknown')",
+          "company_key": "cel.bind(idx, (has(payload.item_index) ? int(payload.item_index) : 0) + 1, size(resp.body) > idx && has(resp.body[idx].company) ? string(resp.body[idx].company).lowerAscii().replace(' ', '').replace('-', '').replace('.', '') : 'unknown')",
+          "title": "cel.bind(idx, (has(payload.item_index) ? int(payload.item_index) : 0) + 1, size(resp.body) > idx && has(resp.body[idx].position) ? string(resp.body[idx].position) : '')",
+          "location": "cel.bind(idx, (has(payload.item_index) ? int(payload.item_index) : 0) + 1, size(resp.body) > idx && has(resp.body[idx].location) && string(resp.body[idx].location) != '' ? (string(resp.body[idx].location) + ' (100% remote)') : 'Worldwide (100% remote)')",
+          "country_code": "'GLOBAL'",
+          "work_model_hint": "'remote'",
+          "url": "cel.bind(idx, (has(payload.item_index) ? int(payload.item_index) : 0) + 1, size(resp.body) > idx && has(resp.body[idx].url) ? string(resp.body[idx].url) : 'https://remoteok.com')",
+          "date_posted": "cel.bind(idx, (has(payload.item_index) ? int(payload.item_index) : 0) + 1, size(resp.body) > idx && has(resp.body[idx].date) ? string(resp.body[idx].date) : now())",
+          "salary_text": "cel.bind(idx, (has(payload.item_index) ? int(payload.item_index) : 0) + 1, size(resp.body) > idx && has(resp.body[idx].salary_max) && int(resp.body[idx].salary_max) > 0 ? ('$' + string(resp.body[idx].salary_min) + '-$' + string(resp.body[idx].salary_max)) : 'Not listed')",
+          "tags_csv": "'remote'",
+          "description": "cel.bind(idx, (has(payload.item_index) ? int(payload.item_index) : 0) + 1, size(resp.body) > idx && has(resp.body[idx].description) ? (size(string(resp.body[idx].description)) > 1400 ? string(resp.body[idx].description).substring(0, 1400) : string(resp.body[idx].description)) : '')",
+          "latitude": "0.0",
+          "longitude": "0.0"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-workingnomads",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) in ['workingnomads', 'all_boards']",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://www.workingnomads.com/api/exposed_jobs/'",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "12s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'workingnomads'",
+          "job_id": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx ? ('workingnomads-' + string(idx) + '-' + string(resp.body[idx].company_name).lowerAscii().replace(' ', '')) : 'workingnomads-empty')",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'WorkingNomads'",
+          "company": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx ? string(resp.body[idx].company_name) : 'Unknown')",
+          "company_key": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx ? string(resp.body[idx].company_name).lowerAscii().replace(' ', '').replace('-', '').replace('.', '') : 'unknown')",
+          "title": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx ? string(resp.body[idx].title) : '')",
+          "location": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].location) && string(resp.body[idx].location) != '' ? (string(resp.body[idx].location) + ' (100% remote)') : 'Worldwide (100% remote)')",
+          "country_code": "'GLOBAL'",
+          "work_model_hint": "'remote'",
+          "url": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx ? string(resp.body[idx].url) : 'https://www.workingnomads.com')",
+          "date_posted": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].pub_date) ? string(resp.body[idx].pub_date) : now())",
+          "salary_text": "'Not listed'",
+          "tags_csv": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].tags) ? string(resp.body[idx].tags) : 'remote')",
+          "description": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].description) ? (size(string(resp.body[idx].description)) > 1400 ? string(resp.body[idx].description).substring(0, 1400) : string(resp.body[idx].description)) : '')",
+          "latitude": "0.0",
+          "longitude": "0.0"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-landingjobs",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) in ['landingjobs', 'all_boards']",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://landing.jobs/api/v1/jobs?limit=20'",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "12s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'landingjobs'",
+          "job_id": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].id) ? ('landingjobs-' + string(resp.body[idx].id)) : 'landingjobs-empty')",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'Landing.jobs'",
+          "company": "'Landing.jobs Partner'",
+          "company_key": "'landingjobspartner'",
+          "title": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].title) ? string(resp.body[idx].title) : '')",
+          "location": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].remote) && bool(resp.body[idx].remote) ? 'Europe (100% remote)' : 'Europe')",
+          "country_code": "'EU'",
+          "work_model_hint": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].remote) && bool(resp.body[idx].remote) ? 'remote' : 'unknown')",
+          "url": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].url) ? string(resp.body[idx].url) : 'https://landing.jobs')",
+          "date_posted": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].published_at) ? string(resp.body[idx].published_at) : now())",
+          "salary_text": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].gross_salary_high) && resp.body[idx].gross_salary_high != null ? ('EUR ' + string(resp.body[idx].gross_salary_low) + '-' + string(resp.body[idx].gross_salary_high)) : 'Not listed')",
+          "tags_csv": "'europe,tech'",
+          "description": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].role_description) ? (size(string(resp.body[idx].role_description)) > 1400 ? string(resp.body[idx].role_description).substring(0, 1400) : string(resp.body[idx].role_description)) : '')",
+          "latitude": "0.0",
+          "longitude": "0.0"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-germantechjobs",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) in ['germantechjobs', 'all_boards']",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://germantechjobs.de/api/jobsLight'",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "15s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'germantechjobs'",
+          "job_id": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx]._id) ? ('gtj-' + string(resp.body[idx]._id)) : 'gtj-empty')",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'GermanTechJobs'",
+          "company": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].company) ? string(resp.body[idx].company) : 'GermanTechJobs Employer')",
+          "company_key": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].company) ? string(resp.body[idx].company).lowerAscii().replace(' ', '').replace('-', '').replace('.', '') : 'germantechjobsemployer')",
+          "title": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].name) ? string(resp.body[idx].name) : '')",
+          "location": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx ? ((has(resp.body[idx].cityCategory) ? string(resp.body[idx].cityCategory) + ', Germany' : 'Germany') + (has(resp.body[idx].isFullRemote) && bool(resp.body[idx].isFullRemote) ? ' (100% remote)' : '')) : 'Germany')",
+          "country_code": "'DE'",
+          "work_model_hint": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].isFullRemote) && bool(resp.body[idx].isFullRemote) ? 'remote' : 'hybrid')",
+          "url": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].jobUrl) ? ('https://germantechjobs.de/jobs/' + string(resp.body[idx].jobUrl)) : 'https://germantechjobs.de')",
+          "date_posted": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].activeFrom) ? string(resp.body[idx].activeFrom) : now())",
+          "salary_text": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].annualSalaryTo) && resp.body[idx].annualSalaryTo != null ? ('EUR ' + string(resp.body[idx].annualSalaryFrom) + '-' + string(resp.body[idx].annualSalaryTo)) : 'Not listed')",
+          "tags_csv": "'germany,eu,tech'",
+          "description": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx ? ('City: ' + (has(resp.body[idx].cityCategory) ? string(resp.body[idx].cityCategory) : 'Germany') + ' | RemoteType: ' + (has(resp.body[idx].remoteType) ? string(resp.body[idx].remoteType) : 'unknown')) : '')",
+          "latitude": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].latitude) && resp.body[idx].latitude != null ? double(resp.body[idx].latitude) : 0.0)",
+          "longitude": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].longitude) && resp.body[idx].longitude != null ? double(resp.body[idx].longitude) : 0.0)"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-swissdevjobs",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) in ['swissdevjobs', 'all_boards']",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://swissdevjobs.ch/api/jobsLight'",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "15s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'swissdevjobs'",
+          "job_id": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx]._id) ? ('sdj-' + string(resp.body[idx]._id)) : 'sdj-empty')",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'SwissDevJobs'",
+          "company": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].company) ? string(resp.body[idx].company) : 'SwissDevJobs Employer')",
+          "company_key": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].company) ? string(resp.body[idx].company).lowerAscii().replace(' ', '').replace('-', '').replace('.', '') : 'swissdevjobsemployer')",
+          "title": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].name) ? string(resp.body[idx].name) : '')",
+          "location": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx ? ((has(resp.body[idx].cityCategory) ? string(resp.body[idx].cityCategory) + ', Switzerland' : 'Switzerland') + (has(resp.body[idx].isFullRemote) && bool(resp.body[idx].isFullRemote) ? ' (100% remote)' : '')) : 'Switzerland')",
+          "country_code": "'CH'",
+          "work_model_hint": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].isFullRemote) && bool(resp.body[idx].isFullRemote) ? 'remote' : 'hybrid')",
+          "url": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].jobUrl) ? ('https://swissdevjobs.ch/jobs/' + string(resp.body[idx].jobUrl)) : 'https://swissdevjobs.ch')",
+          "date_posted": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].activeFrom) ? string(resp.body[idx].activeFrom) : now())",
+          "salary_text": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].annualSalaryTo) && resp.body[idx].annualSalaryTo != null ? ('CHF ' + string(resp.body[idx].annualSalaryFrom) + '-' + string(resp.body[idx].annualSalaryTo)) : 'Not listed')",
+          "tags_csv": "'switzerland,eu,tech'",
+          "description": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx ? ('City: ' + (has(resp.body[idx].cityCategory) ? string(resp.body[idx].cityCategory) : 'Switzerland')) : '')",
+          "latitude": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].latitude) && resp.body[idx].latitude != null ? double(resp.body[idx].latitude) : 0.0)",
+          "longitude": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].longitude) && resp.body[idx].longitude != null ? double(resp.body[idx].longitude) : 0.0)"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-devitjobs-us",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) in ['devitjobs_us', 'all_boards']",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://devitjobs.us/api/jobsLight'",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "15s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'devitjobs_us'",
+          "job_id": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx]._id) ? ('devit-us-' + string(resp.body[idx]._id)) : 'devit-us-empty')",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'DevITjobs US'",
+          "company": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].company) ? string(resp.body[idx].company) : 'DevITjobs Employer')",
+          "company_key": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].company) ? string(resp.body[idx].company).lowerAscii().replace(' ', '').replace('-', '').replace('.', '') : 'devitjobsemployer')",
+          "title": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].name) ? string(resp.body[idx].name) : '')",
+          "location": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx ? ((has(resp.body[idx].cityCategory) ? string(resp.body[idx].cityCategory) + ', USA' : 'United States') + (has(resp.body[idx].isFullRemote) && bool(resp.body[idx].isFullRemote) ? ' (100% remote)' : '')) : 'United States')",
+          "country_code": "'US'",
+          "work_model_hint": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].isFullRemote) && bool(resp.body[idx].isFullRemote) ? 'remote' : 'hybrid')",
+          "url": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].jobUrl) ? ('https://devitjobs.us/jobs/' + string(resp.body[idx].jobUrl)) : 'https://devitjobs.us')",
+          "date_posted": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].activeFrom) ? string(resp.body[idx].activeFrom) : now())",
+          "salary_text": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].annualSalaryTo) && resp.body[idx].annualSalaryTo != null ? ('USD ' + string(resp.body[idx].annualSalaryFrom) + '-' + string(resp.body[idx].annualSalaryTo)) : 'Not listed')",
+          "tags_csv": "'usa,tech'",
+          "description": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx ? ('City: ' + (has(resp.body[idx].cityCategory) ? string(resp.body[idx].cityCategory) : 'USA')) : '')",
+          "latitude": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].latitude) && resp.body[idx].latitude != null ? double(resp.body[idx].latitude) : 0.0)",
+          "longitude": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].longitude) && resp.body[idx].longitude != null ? double(resp.body[idx].longitude) : 0.0)"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-hn-algolia",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) in ['hn_algolia', 'all_boards']",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://hn.algolia.com/api/v1/search_by_date?tags=job&hitsPerPage=20'",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "10s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'hn_algolia'",
+          "job_id": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.hits) && size(resp.body.hits) > idx ? ('hn-' + string(resp.body.hits[idx].objectID)) : 'hn-empty')",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'Hacker News Jobs'",
+          "company": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.hits) && size(resp.body.hits) > idx && has(resp.body.hits[idx].title) ? string(resp.body.hits[idx].title).split(' ')[0] : 'YC Startup')",
+          "company_key": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.hits) && size(resp.body.hits) > idx && has(resp.body.hits[idx].title) ? string(resp.body.hits[idx].title).split(' ')[0].lowerAscii().replace('-', '').replace('.', '') : 'ycstartup')",
+          "title": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.hits) && size(resp.body.hits) > idx && has(resp.body.hits[idx].title) ? string(resp.body.hits[idx].title) : '')",
+          "location": "'Worldwide / Startup (check posting)'",
+          "country_code": "'GLOBAL'",
+          "work_model_hint": "'unknown'",
+          "url": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.hits) && size(resp.body.hits) > idx && has(resp.body.hits[idx].url) && string(resp.body.hits[idx].url) != '' ? string(resp.body.hits[idx].url) : ('https://news.ycombinator.com/item?id=' + (has(resp.body.hits) && size(resp.body.hits) > idx ? string(resp.body.hits[idx].objectID) : '0')))",
+          "date_posted": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.hits) && size(resp.body.hits) > idx && has(resp.body.hits[idx].created_at) ? string(resp.body.hits[idx].created_at) : now())",
+          "salary_text": "'Not listed'",
+          "tags_csv": "'startup,yc,hn'",
+          "description": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.hits) && size(resp.body.hits) > idx && has(resp.body.hits[idx].title) ? string(resp.body.hits[idx].title) : '')",
+          "latitude": "0.0",
+          "longitude": "0.0"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-ats-greenhouse",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) == 'greenhouse' && has(payload.company_slug) && string(payload.company_slug) != ''",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://boards-api.greenhouse.io/v1/boards/' + string(payload.company_slug) + '/jobs?content=true'",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "15s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'greenhouse-' + string(payload.company_slug)",
+          "job_id": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? ('gh-' + string(payload.company_slug) + '-' + string(resp.body.jobs[idx].id)) : ('gh-' + string(payload.company_slug) + '-empty'))",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'Greenhouse'",
+          "company": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].company_name) && string(resp.body.jobs[idx].company_name) != '' ? string(resp.body.jobs[idx].company_name) : string(payload.company_slug))",
+          "company_key": "string(payload.company_slug).lowerAscii().replace(' ', '').replace('-', '').replace('.', '')",
+          "title": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? string(resp.body.jobs[idx].title) : '')",
+          "location": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].location) && has(resp.body.jobs[idx].location.name) ? string(resp.body.jobs[idx].location.name) : 'Check ATS')",
+          "country_code": "'GLOBAL'",
+          "work_model_hint": "'unknown'",
+          "url": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? string(resp.body.jobs[idx].absolute_url) : 'https://boards.greenhouse.io')",
+          "date_posted": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].updated_at) ? string(resp.body.jobs[idx].updated_at) : now())",
+          "salary_text": "'Not listed'",
+          "tags_csv": "'ats,greenhouse'",
+          "description": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].content) ? (size(string(resp.body.jobs[idx].content)) > 1400 ? string(resp.body.jobs[idx].content).substring(0, 1400) : string(resp.body.jobs[idx].content)) : '')",
+          "latitude": "0.0",
+          "longitude": "0.0"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-ats-ashby",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) == 'ashby' && has(payload.company_slug) && string(payload.company_slug) != ''",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://api.ashbyhq.com/posting-api/job-board/' + string(payload.company_slug) + '?includeCompensation=true'",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "15s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'ashby-' + string(payload.company_slug)",
+          "job_id": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? ('ashby-' + string(payload.company_slug) + '-' + string(resp.body.jobs[idx].id)) : ('ashby-' + string(payload.company_slug) + '-empty'))",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'Ashby'",
+          "company": "string(payload.company_slug)",
+          "company_key": "string(payload.company_slug).lowerAscii().replace(' ', '').replace('-', '').replace('.', '')",
+          "title": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? string(resp.body.jobs[idx].title) : '')",
+          "location": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? ((has(resp.body.jobs[idx].location) ? string(resp.body.jobs[idx].location) : 'Remote') + (has(resp.body.jobs[idx].isRemote) && bool(resp.body.jobs[idx].isRemote) ? ' (100% remote)' : '')) : 'Check ATS')",
+          "country_code": "'GLOBAL'",
+          "work_model_hint": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].isRemote) && bool(resp.body.jobs[idx].isRemote) ? 'remote' : 'unknown')",
+          "url": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? string(resp.body.jobs[idx].jobUrl) : 'https://jobs.ashbyhq.com')",
+          "date_posted": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].publishedAt) ? string(resp.body.jobs[idx].publishedAt) : now())",
+          "salary_text": "'Not listed'",
+          "tags_csv": "'ats,ashby'",
+          "description": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].descriptionPlain) ? (size(string(resp.body.jobs[idx].descriptionPlain)) > 1400 ? string(resp.body.jobs[idx].descriptionPlain).substring(0, 1400) : string(resp.body.jobs[idx].descriptionPlain)) : '')",
+          "latitude": "0.0",
+          "longitude": "0.0"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-ats-lever",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) == 'lever' && has(payload.company_slug) && string(payload.company_slug) != ''",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://api.lever.co/v0/postings/' + string(payload.company_slug) + '?mode=json&limit=20'",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "15s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'lever-' + string(payload.company_slug)",
+          "job_id": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx ? ('lever-' + string(payload.company_slug) + '-' + string(resp.body[idx].id)) : ('lever-' + string(payload.company_slug) + '-empty'))",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'Lever'",
+          "company": "string(payload.company_slug)",
+          "company_key": "string(payload.company_slug).lowerAscii().replace(' ', '').replace('-', '').replace('.', '')",
+          "title": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx ? string(resp.body[idx].text) : '')",
+          "location": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].categories) && has(resp.body[idx].categories.location) ? (string(resp.body[idx].categories.location) + (has(resp.body[idx].workplaceType) && string(resp.body[idx].workplaceType) == 'remote' ? ' (100% remote)' : '')) : 'Check ATS')",
+          "country_code": "'GLOBAL'",
+          "work_model_hint": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].workplaceType) ? string(resp.body[idx].workplaceType) : 'unknown')",
+          "url": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].hostedUrl) ? string(resp.body[idx].hostedUrl) : 'https://jobs.lever.co')",
+          "date_posted": "now()",
+          "salary_text": "'Not listed'",
+          "tags_csv": "'ats,lever'",
+          "description": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].descriptionPlain) ? (size(string(resp.body[idx].descriptionPlain)) > 1400 ? string(resp.body[idx].descriptionPlain).substring(0, 1400) : string(resp.body[idx].descriptionPlain)) : '')",
+          "latitude": "0.0",
+          "longitude": "0.0"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-ats-workable",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) == 'workable' && has(payload.company_slug) && string(payload.company_slug) != ''",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://apply.workable.com/api/v1/widget/accounts/' + string(payload.company_slug)",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "15s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'workable-' + string(payload.company_slug)",
+          "job_id": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? ('workable-' + string(payload.company_slug) + '-' + string(resp.body.jobs[idx].shortcode)) : ('workable-' + string(payload.company_slug) + '-empty'))",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'Workable'",
+          "company": "has(resp.body.name) && string(resp.body.name) != '' ? string(resp.body.name) : string(payload.company_slug)",
+          "company_key": "string(payload.company_slug).lowerAscii().replace(' ', '').replace('-', '').replace('.', '')",
+          "title": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? string(resp.body.jobs[idx].title) : '')",
+          "location": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? ((has(resp.body.jobs[idx].city) ? string(resp.body.jobs[idx].city) + ', ' : '') + (has(resp.body.jobs[idx].country) ? string(resp.body.jobs[idx].country) : '') + (has(resp.body.jobs[idx].telecommuting) && bool(resp.body.jobs[idx].telecommuting) ? ' (100% remote)' : '')) : 'Check ATS')",
+          "country_code": "'GLOBAL'",
+          "work_model_hint": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].telecommuting) && bool(resp.body.jobs[idx].telecommuting) ? 'remote' : 'unknown')",
+          "url": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx ? string(resp.body.jobs[idx].url) : 'https://apply.workable.com')",
+          "date_posted": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].published_on) ? string(resp.body.jobs[idx].published_on) : now())",
+          "salary_text": "'Not listed'",
+          "tags_csv": "'ats,workable'",
+          "description": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.jobs) && size(resp.body.jobs) > idx && has(resp.body.jobs[idx].department) ? ('Department: ' + string(resp.body.jobs[idx].department)) : '')",
+          "latitude": "0.0",
+          "longitude": "0.0"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-ats-smartrecruiters",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) == 'smartrecruiters' && has(payload.company_slug) && string(payload.company_slug) != ''",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://api.smartrecruiters.com/v1/companies/' + string(payload.company_slug) + '/postings?limit=20'",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "15s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'smartrecruiters-' + string(payload.company_slug)",
+          "job_id": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.content) && size(resp.body.content) > idx ? ('sr-' + string(payload.company_slug) + '-' + string(resp.body.content[idx].id)) : ('sr-' + string(payload.company_slug) + '-empty'))",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'SmartRecruiters'",
+          "company": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.content) && size(resp.body.content) > idx && has(resp.body.content[idx].company) && has(resp.body.content[idx].company.name) ? string(resp.body.content[idx].company.name) : string(payload.company_slug))",
+          "company_key": "string(payload.company_slug).lowerAscii().replace(' ', '').replace('-', '').replace('.', '')",
+          "title": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.content) && size(resp.body.content) > idx ? string(resp.body.content[idx].name) : '')",
+          "location": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.content) && size(resp.body.content) > idx && has(resp.body.content[idx].location) ? ((has(resp.body.content[idx].location.fullLocation) ? string(resp.body.content[idx].location.fullLocation) : string(resp.body.content[idx].location.city)) + (has(resp.body.content[idx].location.remote) && bool(resp.body.content[idx].location.remote) ? ' (100% remote)' : '')) : 'Check ATS')",
+          "country_code": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.content) && size(resp.body.content) > idx && has(resp.body.content[idx].location) && has(resp.body.content[idx].location.country) ? string(resp.body.content[idx].location.country).upperAscii() : 'GLOBAL')",
+          "work_model_hint": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.content) && size(resp.body.content) > idx && has(resp.body.content[idx].location) && has(resp.body.content[idx].location.remote) && bool(resp.body.content[idx].location.remote) ? 'remote' : 'unknown')",
+          "url": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.content) && size(resp.body.content) > idx ? ('https://jobs.smartrecruiters.com/' + string(payload.company_slug) + '/' + string(resp.body.content[idx].id)) : 'https://jobs.smartrecruiters.com')",
+          "date_posted": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.content) && size(resp.body.content) > idx && has(resp.body.content[idx].releasedDate) ? string(resp.body.content[idx].releasedDate) : now())",
+          "salary_text": "'Not listed'",
+          "tags_csv": "'ats,smartrecruiters'",
+          "description": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, has(resp.body.content) && size(resp.body.content) > idx && has(resp.body.content[idx].department) && has(resp.body.content[idx].department.label) ? ('Department: ' + string(resp.body.content[idx].department.label)) : '')",
+          "latitude": "0.0",
+          "longitude": "0.0"
+        }
+      },
+      {
+        "reactor_id": "jobscout-rest-ats-rippling",
+        "telemetry_profile": true,
+        "input_message_type": "JobFeedPollTrigger",
+        "cron": "",
+        "trigger_condition": "has(payload.feed_name) && string(payload.feed_name) == 'rippling' && has(payload.company_slug) && string(payload.company_slug) != ''",
+        "context_query": "",
+        "output_message_type": "RawJobPosting",
+        "request": {
+          "method": "GET",
+          "url": "'https://api.rippling.com/platform/api/ats/v1/board/' + string(payload.company_slug) + '/jobs'",
+          "headers": {
+            "Accept": "'application/json'",
+            "User-Agent": "'MAS-JobScout-Bindu/1.0'"
+          },
+          "timeout": "15s"
+        },
+        "retry_policy": {
+          "max_retries": 3,
+          "initial_interval": "500ms",
+          "backoff_multiplier": 2.0,
+          "max_interval": "5s",
+          "jitter": true,
+          "retryable_statuses": [408, 429, 500, 502, 503, 504]
+        },
+        "response_map": {
+          "$producer": "'rippling-' + string(payload.company_slug)",
+          "job_id": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].uuid) ? ('rippling-' + string(payload.company_slug) + '-' + string(resp.body[idx].uuid)) : ('rippling-' + string(payload.company_slug) + '-empty'))",
+          "candidate_id": "string(payload.candidate_id)",
+          "source": "'Rippling ATS'",
+          "company": "string(payload.company_slug)",
+          "company_key": "string(payload.company_slug).lowerAscii().replace(' ', '').replace('-', '').replace('.', '')",
+          "title": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].name) ? string(resp.body[idx].name) : '')",
+          "location": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].workLocation) && has(resp.body[idx].workLocation.label) ? string(resp.body[idx].workLocation.label) : 'Check ATS')",
+          "country_code": "'GLOBAL'",
+          "work_model_hint": "'unknown'",
+          "url": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].url) ? string(resp.body[idx].url) : 'https://ats.rippling.com')",
+          "date_posted": "now()",
+          "salary_text": "'Not listed'",
+          "tags_csv": "'ats,rippling'",
+          "description": "cel.bind(idx, has(payload.item_index) ? int(payload.item_index) : 0, size(resp.body) > idx && has(resp.body[idx].department) && has(resp.body[idx].department.label) ? ('Department: ' + string(resp.body[idx].department.label)) : '')",
+          "latitude": "0.0",
+          "longitude": "0.0"
+        }
+      }
+    ]
+  }
+}
