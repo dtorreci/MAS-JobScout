@@ -89,7 +89,7 @@ func (g *GatewayServer) ollamaLabel() string {
 	if strings.TrimSpace(g.OllamaModel) != "" {
 		return g.OllamaModel
 	}
-	return "qwen2.5:7b"
+	return "qwen2.5:3b"
 }
 
 func (g *GatewayServer) handlePortal(w http.ResponseWriter, r *http.Request) {
@@ -186,6 +186,7 @@ func (g *GatewayServer) handleDashboard(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	oppsSQL, _ := BuildOwnerOpportunitiesSQL(owner)
+	disqSQL, _ := BuildOwnerDisqualifiedOpportunitiesSQL(owner)
 	appsSQL, _ := BuildOwnerApplicationsSQL(owner)
 	fupSQL, _ := BuildOwnerFollowUpsSQL(owner)
 	tailSQL, _ := BuildOwnerTailoringSQL(owner)
@@ -198,6 +199,7 @@ func (g *GatewayServer) handleDashboard(w http.ResponseWriter, r *http.Request) 
 		profile = profRows[0]
 	}
 	opps := queryOrEmpty(oppsSQL)
+	disq := queryOrEmpty(disqSQL)
 	apps := queryOrEmpty(appsSQL)
 	fups := queryOrEmpty(fupSQL)
 	tailoring := queryOrEmpty(tailSQL)
@@ -230,14 +232,26 @@ func (g *GatewayServer) handleDashboard(w http.ResponseWriter, r *http.Request) 
 			recPrepDone = rec
 		}
 	}
-	if recQual > recScored {
-		funnel.PendingJobs = recQual - recScored
+	var failJobs, failTailor, failPrep int
+	for _, r := range queryOrEmpty(BuildRecentAIFailuresSQL()) {
+		fc := asIntVal(r["fail_cnt"])
+		switch fmt.Sprint(r["reactor_id"]) {
+		case "jobscout-semantic-reviewer":
+			failJobs = fc
+		case "jobscout-cv-tailor":
+			failTailor = fc
+		case "jobscout-interview-prep":
+			failPrep = fc
+		}
 	}
-	if recTailReq > recTailDone {
-		funnel.PendingTailor = recTailReq - recTailDone
+	if recQual > recScored+failJobs {
+		funnel.PendingJobs = recQual - recScored - failJobs
 	}
-	if recPrepReq > recPrepDone {
-		funnel.PendingPrep = recPrepReq - recPrepDone
+	if recTailReq > recTailDone+failTailor {
+		funnel.PendingTailor = recTailReq - recTailDone - failTailor
+	}
+	if recPrepReq > recPrepDone+failPrep {
+		funnel.PendingPrep = recPrepReq - recPrepDone - failPrep
 	}
 
 	kpis := DashboardKPIs{
@@ -274,6 +288,7 @@ func (g *GatewayServer) handleDashboard(w http.ResponseWriter, r *http.Request) 
 		KPIs:           kpis,
 		Funnel:         funnel,
 		Opportunities:  opps,
+		Disqualified:   disq,
 		Applications:   apps,
 		FollowUps:      fups,
 		CVTailoring:    tailoring,
@@ -500,7 +515,7 @@ func main() {
 		binduInsecure = flag.Bool("bindu-insecure", false, "Skip TLS verification on local loopback (dev only)")
 		publicURL     = flag.String("public-url", "http://127.0.0.1:8788", "Public HTTPS URL of this portal")
 		secureCookie  = flag.Bool("secure-cookie", true, "Set Secure flag on session cookie (true behind HTTPS/Cloudflare)")
-		ollamaModel   = flag.String("ollama-model", "qwen2.5:7b", "Display label for local Ollama model shown in privacy banner")
+		ollamaModel   = flag.String("ollama-model", "qwen2.5:3b", "Display label for local Ollama model shown in privacy banner")
 	)
 	flag.Parse()
 

@@ -20,6 +20,7 @@ const portalHTML = `<!doctype html>
   .badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--muted);color:var(--fg)}
   .b-ok{background:#052e16;color:#4ade80;border:1px solid #166534}
   .b-acc{background:#082f49;color:#38bdf8;border:1px solid #0369a1}
+  .b-bad{background:#450a0a;color:#fca5a5;border:1px solid #991b1b}
   .tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
   .tab{padding:8px 14px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg);cursor:pointer;font-weight:600}
   .tab.active{background:var(--acc);color:#082f49;border-color:var(--acc)}
@@ -97,6 +98,7 @@ const portalHTML = `<!doctype html>
         <div>
           <h3 style="margin:0" data-i18n="opps_heading"></h3>
           <div id="funnelLine" style="font-size:12px;color:var(--dim);margin-top:4px"></div>
+          <label style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;cursor:pointer"><input type="checkbox" id="showDisqChk" onchange="renderOpps()" style="width:auto"> <span id="showDisqLbl"></span></label>
         </div>
         <div class="row">
           <input id="sweepQ" style="width:220px">
@@ -194,6 +196,7 @@ const I18N = {
     search_q_ph: 'Query (ej. AI cloud architect)',
     search_loc_ph: 'País o "remote"',
     search_btn: 'Buscar nuevas ofertas',
+    show_disq: (n)=>'Mostrar descalificadas ('+n+')',
     funnel_fmt: (f)=>'Embudo en vivo: '+f.raw_ingested+' recibidas → '+f.gate_qualified+' pasaron filtro CEL → '+f.ai_verdicts+' evaluadas por Ollama → '+f.scored_total+' puntuadas',
     empty_opps_default: 'Sin ofertas puntuadas todavía. Guarda tu perfil anónimo y pulsa "Buscar nuevas ofertas".',
     empty_opps_filtered: (n)=>'Se analizaron '+n+' vacantes, pero el filtro Zero-AI las descartó todas. Revisa en "Mi Perfil" que "Roles Prioritarios" sean títulos cortos separados por coma (ej. Innovation, AI Architect, Cloud Architect) y busca con tu país en inglés (ej. Spain) o "remote".',
@@ -248,8 +251,8 @@ const I18N = {
     empty_fups: 'Sin recordatorios pendientes.',
     th_comp: 'Empresa', th_title: 'Rol', th_status: 'Estado', th_updated: 'Actualizado', th_notes: 'Notas', th_rec: 'Recomendación',
     funding_heading: 'Funding Radar (RSS Abierto · Alternativa soberana a Crunchbase)',
-    queue_jobs: (n)=>'Ollama local está evaluando '+n+' vacante(s) en cola (CPU local ~1-2 min/oferta)... actualizando cada 8s.',
-    queue_copilot: 'Ollama local está generando tu CV Tailoring / Interview Prep (CPU local ~1-2 min)... actualizando cada 8s.',
+    queue_jobs: (n)=>'Ollama local está evaluando '+n+' vacante(s) en cola (CPU local ~20-35s/oferta)... actualizando cada 8s.',
+    queue_copilot: 'Ollama local está generando tu CV Tailoring / Interview Prep (CPU local ~20-35s)... actualizando cada 8s.',
     queue_both: (n)=>'Ollama local está evaluando '+n+' vacante(s) y generando tu asistente de CV/Entrevista... actualizando cada 8s.',
     queue_sweep: 'Buscando nuevas ofertas en las fuentes verificadas y enviando al filtro CEL / Ollama...',
     ai_idle: '● IA local lista',
@@ -288,6 +291,7 @@ const I18N = {
     search_q_ph: 'Query (e.g. AI cloud architect)',
     search_loc_ph: 'Country or "remote"',
     search_btn: 'Search new jobs',
+    show_disq: (n)=>'Show disqualified ('+n+')',
     funnel_fmt: (f)=>'Live funnel: '+f.raw_ingested+' ingested → '+f.gate_qualified+' passed CEL gate → '+f.ai_verdicts+' reviewed by Ollama → '+f.scored_total+' scored',
     empty_opps_default: 'No scored opportunities yet. Save your anonymous profile and click "Search new jobs".',
     empty_opps_filtered: (n)=>n+' postings were scanned, but the Zero-AI filter dropped them all. Make sure "Priority Roles" in My Profile are short comma-separated job titles (e.g. Product Manager, AI Architect) and try searching with your country or "remote".',
@@ -342,8 +346,8 @@ const I18N = {
     empty_fups: 'No pending follow-ups.',
     th_comp: 'Company', th_title: 'Role', th_status: 'Status', th_updated: 'Updated', th_notes: 'Notes', th_rec: 'Recommendation',
     funding_heading: 'Funding Radar (Open RSS · Sovereign Crunchbase Alternative)',
-    queue_jobs: (n)=>'Local Ollama is scoring '+n+' queued job(s) (CPU ~1-2 min/job)... auto-refreshing every 8s.',
-    queue_copilot: 'Local Ollama is generating your CV Tailoring / Interview Prep brief (CPU ~1-2 min)... auto-refreshing every 8s.',
+    queue_jobs: (n)=>'Local Ollama is scoring '+n+' queued job(s) (CPU ~20-35s/job)... auto-refreshing every 8s.',
+    queue_copilot: 'Local Ollama is generating your CV Tailoring / Interview Prep brief (CPU ~20-35s)... auto-refreshing every 8s.',
     queue_both: (n)=>'Local Ollama is scoring '+n+' job(s) and generating your CV/Interview brief... auto-refreshing every 8s.',
     queue_sweep: 'Fetching new job postings from verified sources and queueing for CEL / Ollama...',
     ai_idle: '● Local AI ready',
@@ -382,6 +386,7 @@ const I18N = {
     search_q_ph: 'Query (es. AI cloud architect)',
     search_loc_ph: 'Paese o "remote"',
     search_btn: 'Cerca nuove offerte',
+    show_disq: (n)=>'Mostra scartate ('+n+')',
     funnel_fmt: (f)=>'Funnel live: '+f.raw_ingested+' ricevute → '+f.gate_qualified+' passate al filtro CEL → '+f.ai_verdicts+' valutate da Ollama → '+f.scored_total+' classificate',
     empty_opps_default: 'Nessuna offerta valutata ancora. Salva il tuo profilo anonimo e clicca su "Cerca nuove offerte".',
     empty_opps_filtered: (n)=>n+' annunci analizzati, ma il filtro Zero-AI li ha scartati tutti. Verifica in "Il Mio Profilo" che "Ruoli Prioritari" siano titoli brevi separati da virgola (es. AI Architect, Backend Engineer) e prova con il paese in inglese (es. Italy) o "remote".',
@@ -436,8 +441,8 @@ const I18N = {
     empty_fups: 'Nessun follow-up in sospeso.',
     th_comp: 'Azienda', th_title: 'Ruolo', th_status: 'Stato', th_updated: 'Aggiornato', th_notes: 'Note', th_rec: 'Consiglio',
     funding_heading: 'Funding Radar (RSS Aperti · Alternativa sovrana a Crunchbase)',
-    queue_jobs: (n)=>'Ollama locale sta valutando '+n+' offerta/e in coda (CPU ~1-2 min/offerta)... aggiornamento ogni 8s.',
-    queue_copilot: 'Ollama locale sta generando il tuo CV Tailoring / Interview Prep (CPU ~1-2 min)... aggiornamento ogni 8s.',
+    queue_jobs: (n)=>'Ollama locale sta valutando '+n+' offerta/e in coda (CPU ~20-35s/offerta)... aggiornamento ogni 8s.',
+    queue_copilot: 'Ollama locale sta generando il tuo CV Tailoring / Interview Prep (CPU ~20-35s)... aggiornamento ogni 8s.',
     queue_both: (n)=>'Ollama locale sta valutando '+n+' offerta/e e generando il tuo assistente CV/Colloquio... aggiornamento ogni 8s.',
     queue_sweep: 'Ricerca nuove offerte dalle fonti verificate e invio a filtro CEL / Ollama...',
     ai_idle: '● IA locale pronta',
@@ -589,12 +594,18 @@ function renderKPIs(){
   ];
   document.getElementById('kpiGrid').innerHTML = items.map(x=>'<div class="kpi"><b>'+x[1]+'</b><span>'+esc(x[0])+'</span></div>').join('');
 }
+let RENDERED_OPPS = [];
 function renderOpps(){
   const f = DATA.funnel || {raw_ingested:0,gate_qualified:0,ai_verdicts:0,scored_total:0};
   document.getElementById('funnelLine').textContent = t('funnel_fmt')(f);
+  const disqRows = DATA.disqualified || [];
+  const disqLbl = document.getElementById('showDisqLbl');
+  if(disqLbl) disqLbl.textContent = t('show_disq')(disqRows.length);
+  const showDisq = document.getElementById('showDisqChk') && document.getElementById('showDisqChk').checked;
   const locEl = document.getElementById('sweepLoc');
   if(!locEl.value && DATA.profile && DATA.profile.country){ locEl.value = DATA.profile.country; }
-  const rows = DATA.opportunities || [];
+  const rows = showDisq ? (DATA.opportunities || []).concat(disqRows) : (DATA.opportunities || []);
+  RENDERED_OPPS = rows;
   if(!rows.length){
     let hint = t('empty_opps_default');
     if(f.raw_ingested > 0 && f.gate_qualified === 0){
@@ -608,7 +619,8 @@ function renderOpps(){
   let h = '<tr><th>'+esc(t('th_score'))+'</th><th>'+esc(t('th_role'))+'</th><th>'+esc(t('th_salary'))+'</th><th>'+esc(t('th_gaps'))+'</th><th>'+esc(t('th_actions'))+'</th></tr>';
   rows.forEach((o, idx) => {
     const fb = o.recently_funded ? '<span class="badge b-ok">FUNDED +5</span> ' : '';
-    h += '<tr><td><b>'+esc(o.final_score)+'</b><br><span class="badge">'+esc(o.fit_tier)+'</span></td>'
+    const tierCls = o.is_disqualified ? 'badge b-bad' : 'badge';
+    h += '<tr><td><b>'+esc(o.final_score)+'</b><br><span class="'+tierCls+'">'+esc(o.fit_tier)+'</span></td>'
       + '<td>'+fb+'<b>'+esc(o.company)+'</b> — <a href="'+esc(o.url)+'" target="_blank" rel="noopener">'+esc(o.title)+'</a><br><span style="color:var(--dim)">'+esc(o.location)+' · '+esc(o.source)+' · '+esc(o.work_model_truth)+'</span><br><small>'+esc(o.fit_summary)+'</small></td>'
       + '<td>'+esc(o.salary_text)+'<br><small style="color:var(--dim)">'+esc(o.market_salary_context)+'</small></td>'
       + '<td><small>'+esc(o.missing_keywords_csv||t('none'))+'</small></td>'
@@ -718,7 +730,7 @@ async function runFundingSweep(){
 }
 async function triageIdx(idx, action){
   if(triageBusy) return;
-  const o = (DATA && DATA.opportunities && DATA.opportunities[idx]) ? DATA.opportunities[idx] : null;
+  const o = (RENDERED_OPPS && RENDERED_OPPS[idx]) ? RENDERED_OPPS[idx] : null;
   if(!o) return;
   triageBusy = true;
   try { await triage(o.job_id, o.url, o.company, o.title, action); }

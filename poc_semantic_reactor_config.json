@@ -11,9 +11,9 @@
         "reactor_id": "jobscout-cv-profiler",
         "api_endpoint": "http://localhost:11434/v1/chat/completions",
         "api_key_secret": "secret:OLLAMA_LOCAL_KEY",
-        "model_id": "qwen2.5:7b",
+        "model_id": "qwen2.5:3b",
         "max_concurrency": 1,
-        "inference_timeout": 180,
+        "inference_timeout": 600,
         "trigger_message_types": [
           "RawCVSubmission"
         ],
@@ -53,9 +53,9 @@
         "reactor_id": "jobscout-semantic-reviewer",
         "api_endpoint": "http://localhost:11434/v1/chat/completions",
         "api_key_secret": "secret:OLLAMA_LOCAL_KEY",
-        "model_id": "qwen2.5:7b",
+        "model_id": "qwen2.5:3b",
         "max_concurrency": 1,
-        "inference_timeout": 180,
+        "inference_timeout": 600,
         "trigger_message_types": [
           "QualifiedJobCandidate"
         ],
@@ -98,9 +98,9 @@
         "reactor_id": "jobscout-email-classifier",
         "api_endpoint": "http://localhost:11434/v1/chat/completions",
         "api_key_secret": "secret:OLLAMA_LOCAL_KEY",
-        "model_id": "qwen2.5:7b",
+        "model_id": "qwen2.5:3b",
         "max_concurrency": 1,
-        "inference_timeout": 180,
+        "inference_timeout": 600,
         "trigger_message_types": [
           "RawApplicationEmail"
         ],
@@ -125,9 +125,9 @@
         "reactor_id": "jobscout-cv-tailor",
         "api_endpoint": "http://localhost:11434/v1/chat/completions",
         "api_key_secret": "secret:OLLAMA_LOCAL_KEY",
-        "model_id": "qwen2.5:7b",
+        "model_id": "qwen2.5:3b",
         "max_concurrency": 1,
-        "inference_timeout": 180,
+        "inference_timeout": 600,
         "trigger_message_types": [
           "CVTailoringRequest"
         ],
@@ -156,9 +156,9 @@
         "reactor_id": "jobscout-interview-prep",
         "api_endpoint": "http://localhost:11434/v1/chat/completions",
         "api_key_secret": "secret:OLLAMA_LOCAL_KEY",
-        "model_id": "qwen2.5:7b",
+        "model_id": "qwen2.5:3b",
         "max_concurrency": 1,
-        "inference_timeout": 180,
+        "inference_timeout": 600,
         "trigger_message_types": [
           "InterviewPrepRequest"
         ],

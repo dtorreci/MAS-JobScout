@@ -14,6 +14,7 @@ type OwnerDashboardPayload struct {
 	KPIs           DashboardKPIs    `json:"kpis"`
 	Funnel         PipelineFunnel   `json:"funnel"`
 	Opportunities  []map[string]any `json:"opportunities"`
+	Disqualified   []map[string]any `json:"disqualified"`
 	Applications   []map[string]any `json:"applications"`
 	FollowUps      []map[string]any `json:"followups"`
 	CVTailoring    []map[string]any `json:"cv_tailoring"`
@@ -104,6 +105,14 @@ LIMIT 1`, inIDs), nil
 }
 
 func BuildOwnerOpportunitiesSQL(owner *OwnerConfig) (string, error) {
+	return buildOwnerOpportunitiesByDisqSQL(owner, 0)
+}
+
+func BuildOwnerDisqualifiedOpportunitiesSQL(owner *OwnerConfig) (string, error) {
+	return buildOwnerOpportunitiesByDisqSQL(owner, 1)
+}
+
+func buildOwnerOpportunitiesByDisqSQL(owner *OwnerConfig, disqFlag int) (string, error) {
 	inIDs, err := sqlInClause(owner.AllowedCandidateIDs())
 	if err != nil {
 		return "", err
@@ -143,11 +152,11 @@ hidden_jobs AS (
     AND LOWER(json_extract(raw_json, '$.fields.candidate_id')) IN %s
     AND json_extract(raw_json, '$.fields.action') = 'hidden'
 )
-SELECT scored_at, job_id, company, company_key, title, location, source, url, salary_text, work_model_truth, seniority_level, taxonomy_tags, final_score, fit_tier, recently_funded, funding_signal_summary, missing_keywords_csv, ats_gap_notes, market_salary_context, fit_summary
+SELECT scored_at, job_id, company, company_key, title, location, source, url, salary_text, work_model_truth, seniority_level, taxonomy_tags, final_score, fit_tier, is_disqualified, recently_funded, funding_signal_summary, missing_keywords_csv, ats_gap_notes, market_salary_context, fit_summary
 FROM latest
-WHERE rn = 1 AND is_disqualified = 0 AND job_id NOT IN (SELECT job_id FROM hidden_jobs)
+WHERE rn = 1 AND is_disqualified = %d AND job_id NOT IN (SELECT job_id FROM hidden_jobs)
 ORDER BY final_score DESC, scored_at DESC
-LIMIT 100`, inIDs, inIDs), nil
+LIMIT 100`, inIDs, inIDs, disqFlag), nil
 }
 
 func BuildOwnerApplicationsSQL(owner *OwnerConfig) (string, error) {
@@ -271,6 +280,30 @@ WHERE (
   )
   AND LOWER(json_extract(raw_json, '$.fields.candidate_id')) IN %s
 GROUP BY "$type"`, inIDs), nil
+}
+
+// BuildRecentAIFailuresSQL counts recent failed/timed-out jobscout AI executions (last 10 min)
+// so timed-out or concurrency-dropped items do not leave the live portal spinner stuck.
+func BuildRecentAIFailuresSQL() string {
+	return `SELECT
+  reactor_id,
+  COUNT(*) AS fail_cnt
+FROM (
+  SELECT json_extract(raw_json, '$.fields.reactor_id') AS reactor_id
+  FROM v_messages
+  WHERE "$type" = 'AICognitiveProfile'
+    AND datetime("$when") >= datetime('now', '-10 minutes')
+    AND json_extract(raw_json, '$.fields.reactor_id') IN ('jobscout-semantic-reviewer', 'jobscout-cv-tailor', 'jobscout-interview-prep')
+    AND COALESCE(json_extract(raw_json, '$.fields.execution_status'), '') != 'success'
+  UNION ALL
+  SELECT json_extract(raw_json, '$.fields.source') AS reactor_id
+  FROM v_messages
+  WHERE "$type" = 'ErrorEvent'
+    AND datetime("$when") >= datetime('now', '-10 minutes')
+    AND json_extract(raw_json, '$.fields.source') IN ('jobscout-semantic-reviewer', 'jobscout-cv-tailor', 'jobscout-interview-prep')
+    AND COALESCE(json_extract(raw_json, '$.fields.code'), '') != 'LLM_CALL_FAILED'
+)
+GROUP BY reactor_id`
 }
 
 // BuildPublicFundingSignalsSQL queries open public RSS funding announcements (zero candidate PII).
