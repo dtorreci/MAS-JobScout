@@ -3,7 +3,7 @@
   "$group": "mesh",
   "$producer": "root",
   "$user": "admin",
-  "$when": "2026-12-08T22:30:00Z",
+  "$when": "2026-12-10T12:25:00Z",
   "fields": {
     "gateway_node_id": "root",
     "reactors": [
@@ -11,9 +11,9 @@
         "reactor_id": "jobscout-cv-profiler",
         "api_endpoint": "http://localhost:11434/v1/chat/completions",
         "api_key_secret": "secret:OLLAMA_LOCAL_KEY",
-        "model_id": "qwen2.5-coder:0.5b",
+        "model_id": "qwen2.5:7b",
         "max_concurrency": 1,
-        "inference_timeout": 90,
+        "inference_timeout": 180,
         "trigger_message_types": [
           "RawCVSubmission"
         ],
@@ -39,29 +39,29 @@
           "tier2_roles_csv": "has(resp.tier2_roles_csv) && type(resp.tier2_roles_csv) == string ? string(resp.tier2_roles_csv).trim() : ''",
           "core_skills_csv": "has(resp.core_skills_csv) && type(resp.core_skills_csv) == string && string(resp.core_skills_csv).trim() != '' ? string(resp.core_skills_csv).trim().lowerAscii() : 'software,engineering'",
           "bonus_skills_csv": "has(resp.bonus_skills_csv) && type(resp.bonus_skills_csv) == string ? string(resp.bonus_skills_csv).trim().lowerAscii() : ''",
-          "reject_title_keywords_csv": "has(payload.reject_title_keywords_csv) && string(payload.reject_title_keywords_csv).trim() != '' ? string(payload.reject_title_keywords_csv).trim() : 'intern,internship,sales manager,counsel,lawyer'",
+          "reject_title_keywords_csv": "has(payload.reject_title_keywords_csv) && string(payload.reject_title_keywords_csv).trim() != '' ? string(payload.reject_title_keywords_csv).trim() : 'intern,internship,sales manager,sales assistant,counsel,lawyer'",
           "former_employers_csv": "has(resp.former_employers_csv) && type(resp.former_employers_csv) == string ? string(resp.former_employers_csv).trim().lowerAscii().replace(' ', '') : ''",
           "min_salary": "has(payload.min_salary) ? double(payload.min_salary) : 0.0",
           "currency": "has(payload.currency) && string(payload.currency).trim() != '' ? string(payload.currency).trim() : 'EUR'",
           "alert_threshold": "has(payload.alert_threshold) ? ai.clamp(double(payload.alert_threshold), 0.0, 100.0) : 75.0",
           "cv_summary": "has(resp.cv_summary) && type(resp.cv_summary) == string && string(resp.cv_summary).trim() != '' ? (size(string(resp.cv_summary)) > 380 ? string(resp.cv_summary).substring(0, 377) + '...' : string(resp.cv_summary).trim()) : (size(string(payload.cv_text)) > 380 ? string(payload.cv_text).substring(0, 377) + '...' : string(payload.cv_text))"
         },
-        "system_instruction": "You are MAS-JobScout CV Profiler. Extract structured candidate profile ground terms from plain CV text and return ONLY valid JSON with EXACTLY 9 string keys: full_name, spoken_languages_csv (comma-separated English language names), primary_category (one concise domain like Backend, AI, Android, iOS, Full-stack, DevOps, Data, QA, Product, Solutions), tier1_roles_csv (3-5 exact top-fit role titles comma-separated), tier2_roles_csv (2-4 adjacent role titles comma-separated), core_skills_csv (6-12 lowercase core skills comma-separated), bonus_skills_csv (3-8 lowercase secondary skills comma-separated), former_employers_csv (comma-separated lowercase employer names from work experience to avoid re-applying), and cv_summary (2 concise sentences <= 350 chars). Output raw JSON only with no markdown.",
-        "semantic_prompt_template": "Extract a structured candidate profile from this plain-text CV for candidate '{{index .trigger_event \"fields\" \"candidate_id\"}}' (based in {{index .trigger_event \"fields\" \"city\"}}, {{index .trigger_event \"fields\" \"country\"}}):\n\nCV TEXT:\n{{index .trigger_event \"fields\" \"cv_text\"}}\n\nReturn ONLY valid JSON:\n{\"full_name\": \"Alex Rivera\", \"spoken_languages_csv\": \"English,Spanish\", \"primary_category\": \"Backend\", \"tier1_roles_csv\": \"Senior Backend Engineer,Staff Go Engineer,Distributed Systems Engineer\", \"tier2_roles_csv\": \"Platform Engineer,AI Systems Engineer\", \"core_skills_csv\": \"go,python,postgresql,kubernetes,docker,mqtt,rest\", \"bonus_skills_csv\": \"cel,llm,terraform,kafka\", \"former_employers_csv\": \"acmecorp,globex\", \"cv_summary\": \"Senior backend and distributed systems architect with 9+ years building Go/Python platforms, event-driven pipelines, and cloud infrastructure.\"}"
+        "system_instruction": "You are MAS-JobScout CV Profiler. Extract structured ground terms strictly from the provided CV text without inventing anything. Return ONLY a raw JSON object (no markdown, no code fences) with EXACTLY these 9 string keys: full_name, spoken_languages_csv (comma-separated English language names), primary_category (one concise domain), tier1_roles_csv (3-5 short comma-separated target job titles), tier2_roles_csv (2-4 adjacent comma-separated titles), core_skills_csv (6-12 lowercase comma-separated core skills found in the CV), bonus_skills_csv (secondary lowercase skills found in the CV, or empty string), former_employers_csv (lowercase employer names from CV or empty string), and cv_summary (2 concise sentences <= 350 chars grounded strictly in the CV).",
+        "semantic_prompt_template": "Extract the structured candidate profile strictly from the CV text below for candidate '{{index .trigger_event \"fields\" \"candidate_id\"}}' ({{index .trigger_event \"fields\" \"city\"}}, {{index .trigger_event \"fields\" \"country\"}}). Never invent skills, roles, or employers not supported by the CV.\n\nCV TEXT:\n{{index .trigger_event \"fields\" \"cv_text\"}}\n\nRespond with ONLY raw JSON matching this schema:\n{\"full_name\": \"<string>\", \"spoken_languages_csv\": \"<csv>\", \"primary_category\": \"<string>\", \"tier1_roles_csv\": \"<csv>\", \"tier2_roles_csv\": \"<csv>\", \"core_skills_csv\": \"<lowercase csv>\", \"bonus_skills_csv\": \"<lowercase csv>\", \"former_employers_csv\": \"<lowercase csv>\", \"cv_summary\": \"<2 concise sentences>\"}"
       },
       {
         "reactor_id": "jobscout-semantic-reviewer",
         "api_endpoint": "http://localhost:11434/v1/chat/completions",
         "api_key_secret": "secret:OLLAMA_LOCAL_KEY",
-        "model_id": "qwen2.5-coder:0.5b",
+        "model_id": "qwen2.5:7b",
         "max_concurrency": 1,
-        "inference_timeout": 90,
+        "inference_timeout": 180,
         "trigger_message_types": [
           "QualifiedJobCandidate"
         ],
         "trigger_condition": "has(payload.job_id) && has(payload.title) && has(payload.company) && has(payload.heuristic_score) && double(payload.heuristic_score) >= 50.0",
-        "history_count": 3,
-        "context_query": "SELECT raw_json FROM v_messages WHERE \"$type\" = 'ScoredJobOpportunity' ORDER BY \"$when\" DESC LIMIT 3",
+        "history_count": 0,
+        "context_query": "",
         "response_message_type": "JobAISemanticVerdict",
         "confidence_threshold": 0.50,
         "mapping_template": {
@@ -83,30 +83,30 @@
           "allow_freelance": "has(payload.allow_freelance) ? bool(payload.allow_freelance) : false",
           "language_ok": "(!has(payload.language_blocker) || string(payload.language_blocker) == '') && (!has(resp.language_ok) || type(resp.language_ok) != bool || bool(resp.language_ok))",
           "ai_fit_score": "ai.round(ai.clamp((has(resp.ai_fit_score) && (type(resp.ai_fit_score) == double || type(resp.ai_fit_score) == int)) ? double(resp.ai_fit_score) : double(payload.heuristic_score), 0.0, 100.0), 2)",
-          "ai_verdict": "has(resp.ai_verdict) && type(resp.ai_verdict) == string && string(resp.ai_verdict).trim() != '' ? (size(string(resp.ai_verdict)) > 160 ? string(resp.ai_verdict).substring(0, 157) + '...' : string(resp.ai_verdict).trim()) : ('Deterministic fallback verdict for ' + string(payload.title) + ' at ' + string(payload.company) + '.')",
+          "ai_verdict": "has(resp.ai_verdict) && type(resp.ai_verdict) == string && string(resp.ai_verdict).trim() != '' ? (size(string(resp.ai_verdict)) > 200 ? string(resp.ai_verdict).substring(0, 197) + '...' : string(resp.ai_verdict).trim()) : ('Deterministic fallback verdict for ' + string(payload.title) + ' at ' + string(payload.company) + '.')",
           "missing_keywords_csv": "has(resp.missing_keywords_csv) && type(resp.missing_keywords_csv) == string ? (size(string(resp.missing_keywords_csv)) > 200 ? string(resp.missing_keywords_csv).substring(0, 200) : string(resp.missing_keywords_csv).trim().lowerAscii()) : ''",
-          "ats_gap_notes": "has(resp.ats_gap_notes) && type(resp.ats_gap_notes) == string && string(resp.ats_gap_notes).trim() != '' ? (size(string(resp.ats_gap_notes)) > 220 ? string(resp.ats_gap_notes).substring(0, 217) + '...' : string(resp.ats_gap_notes).trim()) : 'No critical ATS keyword gaps flagged.'",
+          "ats_gap_notes": "has(resp.ats_gap_notes) && type(resp.ats_gap_notes) == string && string(resp.ats_gap_notes).trim() != '' ? (size(string(resp.ats_gap_notes)) > 240 ? string(resp.ats_gap_notes).substring(0, 237) + '...' : string(resp.ats_gap_notes).trim()) : 'No critical ATS keyword gaps flagged.'",
           "candidate_email": "has(payload.candidate_email) ? string(payload.candidate_email) : ''",
           "alert_threshold": "has(payload.alert_threshold) ? double(payload.alert_threshold) : 75.0",
           "latitude": "has(payload.latitude) ? double(payload.latitude) : 0.0",
           "longitude": "has(payload.longitude) ? double(payload.longitude) : 0.0"
         },
-        "system_instruction": "You are MAS-JobScout Perceptual Ground Term Extractor. Evaluate a pre-qualified job posting against the candidate context and return ONLY valid JSON with EXACTLY 7 keys: work_model_truth (one of: remote_eligible, local_city_ok, remote_other_region, hybrid_outside_city, onsite_outside_city, unclear), is_freelance (boolean true ONLY if B2B/contractor/freelance/autonomo/1099/C2C), language_ok (boolean false ONLY if fluency in an unspoken language is required), ai_fit_score (plain numeric float 0.0 to 100.0, NEVER a string), ai_verdict (one concise sentence <= 25 words), missing_keywords_csv (comma-separated lowercase skills/tools required in the job but missing from the candidate profile, or empty string if none), and ats_gap_notes (one concise sentence <= 25 words advising how well the CV matches ATS keywords). Output raw JSON only with no markdown.",
-        "semantic_prompt_template": "Candidate Rules & Profile:\n{{index .trigger_event \"fields\" \"candidate_context\"}}\n\nJob Posting to Verify:\n- Company: {{index .trigger_event \"fields\" \"company\"}}\n- Title: {{index .trigger_event \"fields\" \"title\"}}\n- Location: {{index .trigger_event \"fields\" \"location\"}}\n- Source: {{index .trigger_event \"fields\" \"source\"}}\n- Salary: {{index .trigger_event \"fields\" \"salary_text\"}}\n- Deterministic Tags: {{index .trigger_event \"fields\" \"taxonomy_tags\"}} ({{index .trigger_event \"fields\" \"seniority_level\"}})\n- Heuristic Pre-Score: {{index .trigger_event \"fields\" \"heuristic_score\"}}/100\n- Description:\n{{index .trigger_event \"fields\" \"description\"}}\n\nRecent scored benchmark roles:\n{{range .history}}- {{index . \"fields\" \"company\"}} | {{index . \"fields\" \"title\"}} -> {{index . \"fields\" \"final_score\"}}/100\n{{end}}\nReturn ONLY valid JSON:\n{\"work_model_truth\": \"remote_eligible\", \"is_freelance\": false, \"language_ok\": true, \"ai_fit_score\": 84.0, \"ai_verdict\": \"100% EU remote permanent role matching core Python and distributed backend stack.\", \"missing_keywords_csv\": \"graphql,terraform\", \"ats_gap_notes\": \"Strong Python/Kubernetes alignment; surface IaC or GraphQL exposure if applicable.\"}"
+        "system_instruction": "You are MAS-JobScout Perceptual Ground Term Extractor. Critically compare ONLY the specific job posting below against the candidate's real skills, target roles, languages, and work-model rules. NEVER invent skills, tools, or claims absent from the text. Use the full 0-100 scoring scale honestly: 0-39 wrong domain or poor fit, 40-64 partial or adjacent fit, 65-79 strong fit, 80-95 exceptional alignment. Return ONLY a raw JSON object (no markdown) with EXACTLY 7 keys: work_model_truth (one of: remote_eligible, local_city_ok, remote_other_region, hybrid_outside_city, onsite_outside_city, unclear — use local_city_ok whenever an on-site/hybrid job is inside ANY country, city, or region listed in Allowed On-site/Hybrid Countries or Regions, e.g. any European country if Europe is allowed), is_freelance (boolean: true ONLY if B2B/contractor/freelance/autonomo/1099/C2C), language_ok (boolean: false ONLY if the posting requires fluency in a language the candidate does NOT speak), ai_fit_score (plain numeric float 0.0-100.0), ai_verdict (1 concise factual sentence <= 28 words naming the real role fit and matching/mismatching skills), missing_keywords_csv (comma-separated lowercase tools/skills explicitly required by this job description that are missing from the candidate profile, or empty string if none), ats_gap_notes (1 concise factual sentence <= 28 words specific to this role).",
+        "semantic_prompt_template": "Candidate Rules & Profile:\n{{index .trigger_event \"fields\" \"candidate_context\"}}\n\nJob Posting to Evaluate:\n- Company: {{index .trigger_event \"fields\" \"company\"}}\n- Title: {{index .trigger_event \"fields\" \"title\"}}\n- Location: {{index .trigger_event \"fields\" \"location\"}}\n- Source: {{index .trigger_event \"fields\" \"source\"}}\n- Salary: {{index .trigger_event \"fields\" \"salary_text\"}}\n- Deterministic Tags: {{index .trigger_event \"fields\" \"taxonomy_tags\"}} ({{index .trigger_event \"fields\" \"seniority_level\"}})\n- Heuristic Pre-Score: {{index .trigger_event \"fields\" \"heuristic_score\"}}/100\n- Description:\n{{index .trigger_event \"fields\" \"description\"}}\n\nRespond with ONLY raw JSON matching this schema (no placeholders copied):\n{\"work_model_truth\": \"<enum>\", \"is_freelance\": <boolean>, \"language_ok\": <boolean>, \"ai_fit_score\": <float 0-100>, \"ai_verdict\": \"<concise factual sentence>\", \"missing_keywords_csv\": \"<lowercase csv or empty>\", \"ats_gap_notes\": \"<concise factual sentence>\"}"
       },
       {
         "reactor_id": "jobscout-email-classifier",
         "api_endpoint": "http://localhost:11434/v1/chat/completions",
         "api_key_secret": "secret:OLLAMA_LOCAL_KEY",
-        "model_id": "qwen2.5-coder:0.5b",
+        "model_id": "qwen2.5:7b",
         "max_concurrency": 1,
-        "inference_timeout": 90,
+        "inference_timeout": 180,
         "trigger_message_types": [
           "RawApplicationEmail"
         ],
         "trigger_condition": "has(payload.email_id) && has(payload.subject) && has(payload.sender)",
-        "history_count": 3,
-        "context_query": "SELECT raw_json FROM v_messages WHERE \"$type\" = 'ApplicationRecord' ORDER BY \"$when\" DESC LIMIT 3",
+        "history_count": 0,
+        "context_query": "",
         "response_message_type": "EmailClassificationVerdict",
         "confidence_threshold": 0.50,
         "mapping_template": {
@@ -118,16 +118,16 @@
           "received_date": "string(payload.received_date)",
           "reason": "has(resp.reason) && type(resp.reason) == string && string(resp.reason).trim() != '' ? string(resp.reason).trim() : 'Classified from inbound application email.'"
         },
-        "system_instruction": "You classify inbound job-application emails into structured tracker records. Return ONLY valid JSON with EXACTLY 4 keys: company_name (string, empty if not an application email), role_title (string, 'Target Role' if unspecified), status (one of: applied_pending, viewed, in_process, rejected, rejected_waitlist, ignore), and reason (6 to 12 words). Use 'ignore' for newsletters, job alerts, receipts, or promos. Output raw JSON only.",
-        "semantic_prompt_template": "Classify this email for candidate {{index .trigger_event \"fields\" \"candidate_id\"}}:\n- Date: {{index .trigger_event \"fields\" \"received_date\"}}\n- From: {{index .trigger_event \"fields\" \"sender\"}}\n- Subject: {{index .trigger_event \"fields\" \"subject\"}}\n- Snippet: {{index .trigger_event \"fields\" \"snippet\"}}\n\nRecent tracked applications:\n{{range .history}}- {{index . \"fields\" \"company_name\"}} | {{index . \"fields\" \"role_title\"}} ({{index . \"fields\" \"status\"}})\n{{end}}\nReturn ONLY valid JSON:\n{\"company_name\": \"Stripe\", \"role_title\": \"Senior Backend Engineer\", \"status\": \"in_process\", \"reason\": \"Recruiter invited candidate to technical screening call.\"}"
+        "system_instruction": "You classify inbound job-application emails into structured tracker records strictly from the email text. Return ONLY a raw JSON object (no markdown) with EXACTLY 4 string keys: company_name (real employer from email, or empty string if not a job application email), role_title (real role from email, or 'Target Role' if unspecified), status (one of: applied_pending, viewed, in_process, rejected, rejected_waitlist, ignore), and reason (6 to 14 factual words). Use 'ignore' for newsletters, job alerts, receipts, or promotions.",
+        "semantic_prompt_template": "Classify this inbound email for candidate {{index .trigger_event \"fields\" \"candidate_id\"}}:\n- Date: {{index .trigger_event \"fields\" \"received_date\"}}\n- From: {{index .trigger_event \"fields\" \"sender\"}}\n- Subject: {{index .trigger_event \"fields\" \"subject\"}}\n- Snippet: {{index .trigger_event \"fields\" \"snippet\"}}\n\nRespond with ONLY raw JSON matching this schema:\n{\"company_name\": \"<string>\", \"role_title\": \"<string>\", \"status\": \"<enum>\", \"reason\": \"<6-14 words>\"}"
       },
       {
         "reactor_id": "jobscout-cv-tailor",
         "api_endpoint": "http://localhost:11434/v1/chat/completions",
         "api_key_secret": "secret:OLLAMA_LOCAL_KEY",
-        "model_id": "qwen2.5-coder:0.5b",
+        "model_id": "qwen2.5:7b",
         "max_concurrency": 1,
-        "inference_timeout": 90,
+        "inference_timeout": 180,
         "trigger_message_types": [
           "CVTailoringRequest"
         ],
@@ -143,22 +143,22 @@
           "company": "string(payload.company)",
           "title": "string(payload.title)",
           "url": "string(payload.url)",
-          "ats_keywords_to_add_csv": "has(resp.ats_keywords_to_add_csv) && type(resp.ats_keywords_to_add_csv) == string && string(resp.ats_keywords_to_add_csv).trim() != '' ? string(resp.ats_keywords_to_add_csv).trim().lowerAscii() : (has(payload.missing_keywords_csv) && string(payload.missing_keywords_csv).trim() != '' ? string(payload.missing_keywords_csv).trim().lowerAscii() : 'distributed systems,api design')",
+          "ats_keywords_to_add_csv": "has(resp.ats_keywords_to_add_csv) && type(resp.ats_keywords_to_add_csv) == string && string(resp.ats_keywords_to_add_csv).trim() != '' ? string(resp.ats_keywords_to_add_csv).trim().lowerAscii() : (has(payload.missing_keywords_csv) && string(payload.missing_keywords_csv).trim() != '' ? string(payload.missing_keywords_csv).trim().lowerAscii() : '')",
           "summary_headline": "has(resp.summary_headline) && type(resp.summary_headline) == string && string(resp.summary_headline).trim() != '' ? string(resp.summary_headline).trim() : ('Tailored profile targeting ' + string(payload.title) + ' at ' + string(payload.company))",
           "bullet_rewrites": "has(resp.bullet_rewrites) && type(resp.bullet_rewrites) == string && string(resp.bullet_rewrites).trim() != '' ? string(resp.bullet_rewrites).trim() : ('Quantify production scale and direct alignment with ' + string(payload.title) + ' requirements.')",
           "gap_mitigation_plan": "has(resp.gap_mitigation_plan) && type(resp.gap_mitigation_plan) == string && string(resp.gap_mitigation_plan).trim() != '' ? string(resp.gap_mitigation_plan).trim() : ('Bridge missing keywords (' + (has(payload.missing_keywords_csv) ? string(payload.missing_keywords_csv) : 'none') + ') by highlighting adjacent production projects.')",
           "cover_note_hook": "has(resp.cover_note_hook) && type(resp.cover_note_hook) == string && string(resp.cover_note_hook).trim() != '' ? string(resp.cover_note_hook).trim() : ('Excited to apply for ' + string(payload.title) + ' at ' + string(payload.company) + ' with proven hands-on delivery.')"
         },
-        "system_instruction": "You are MAS-JobScout Sovereign CV Tailoring Advisor. Never fabricate credentials or experience. Given a candidate profile and a shortlisted job description, return ONLY valid JSON with EXACTLY 5 string keys: ats_keywords_to_add_csv (comma-separated lowercase authentic ATS keywords to emphasize), summary_headline (1 tailored resume headline <= 140 chars), bullet_rewrites (2-3 concrete bullet phrasing improvements separated by ' | '), gap_mitigation_plan (concise advice on framing missing keywords honestly <= 240 chars), and cover_note_hook (2 concise opening sentences for an application note <= 260 chars). Output raw JSON only with no markdown.",
-        "semantic_prompt_template": "Tailor CV positioning for shortlisted opportunity:\n- Candidate Context: {{index .trigger_event \"fields\" \"candidate_context\"}}\n- Company: {{index .trigger_event \"fields\" \"company\"}}\n- Role: {{index .trigger_event \"fields\" \"title\"}}\n- Listed Salary: {{index .trigger_event \"fields\" \"salary_text\"}}\n- Recent Funding Signal: {{index .trigger_event \"fields\" \"funding_signal_summary\"}}\n- Flagged Missing Keywords: {{index .trigger_event \"fields\" \"missing_keywords_csv\"}}\n- ATS Gap Notes: {{index .trigger_event \"fields\" \"ats_gap_notes\"}}\n- Job Description:\n{{index .trigger_event \"fields\" \"job_description\"}}\n\nReturn ONLY valid JSON:\n{\"ats_keywords_to_add_csv\": \"go,kubernetes,event-driven,postgresql\", \"summary_headline\": \"Senior Distributed Backend Engineer | Go, Python & High-Throughput Cloud Platforms\", \"bullet_rewrites\": \"Lead with sub-millisecond event-processing latency metrics | Highlight multi-tenant PostgreSQL and Kubernetes reliability\", \"gap_mitigation_plan\": \"Frame Terraform/IaC familiarity via Docker/Kubernetes automation and declarative infrastructure deployments.\", \"cover_note_hook\": \"Following Linear's rapid product momentum, I would love to bring 9+ years of distributed backend architecture to the Senior Backend team.\"}"
+        "system_instruction": "You are MAS-JobScout Sovereign CV Tailoring Advisor. Tailor the candidate's real background specifically to the REAL Company, REAL Role, and REAL Job Description provided. Strict rules: (1) NEVER mention any other company name; (2) NEVER fabricate experience, years, tools, or funding rounds not present in the input; (3) if Recent Funding Signal is empty, do NOT mention funding. Return ONLY a raw JSON object (no markdown) with EXACTLY 5 string keys: ats_keywords_to_add_csv (lowercase comma-separated keywords from the job description the candidate can authentically emphasize), summary_headline (1 tailored headline <= 140 chars reflecting the candidate's real profile and target role), bullet_rewrites (2-3 concrete bullet phrasing suggestions separated by ' | '), gap_mitigation_plan (honest strategy <= 240 chars to address gaps between the candidate profile and this job description), and cover_note_hook (2 concise opening sentences <= 260 chars explicitly naming the REAL Company and REAL Role).",
+        "semantic_prompt_template": "Build a CV tailoring plan strictly grounded in this real candidate and shortlisted job:\n- Candidate Context: {{index .trigger_event \"fields\" \"candidate_context\"}}\n- Company: {{index .trigger_event \"fields\" \"company\"}}\n- Role: {{index .trigger_event \"fields\" \"title\"}}\n- Listed Salary: {{index .trigger_event \"fields\" \"salary_text\"}}\n- Recent Funding Signal: {{index .trigger_event \"fields\" \"funding_signal_summary\"}}\n- Flagged Missing Keywords: {{index .trigger_event \"fields\" \"missing_keywords_csv\"}}\n- ATS Gap Notes: {{index .trigger_event \"fields\" \"ats_gap_notes\"}}\n- Job Description:\n{{index .trigger_event \"fields\" \"job_description\"}}\n\nRespond with ONLY raw JSON matching this schema:\n{\"ats_keywords_to_add_csv\": \"<lowercase csv>\", \"summary_headline\": \"<string <= 140 chars>\", \"bullet_rewrites\": \"<tip 1 | tip 2 | tip 3>\", \"gap_mitigation_plan\": \"<string <= 240 chars>\", \"cover_note_hook\": \"<2 sentences naming the real company and role>\"}"
       },
       {
         "reactor_id": "jobscout-interview-prep",
         "api_endpoint": "http://localhost:11434/v1/chat/completions",
         "api_key_secret": "secret:OLLAMA_LOCAL_KEY",
-        "model_id": "qwen2.5-coder:0.5b",
+        "model_id": "qwen2.5:7b",
         "max_concurrency": 1,
-        "inference_timeout": 90,
+        "inference_timeout": 180,
         "trigger_message_types": [
           "InterviewPrepRequest"
         ],
@@ -177,10 +177,10 @@
           "behavioral_questions": "has(resp.behavioral_questions) && type(resp.behavioral_questions) == string && string(resp.behavioral_questions).trim() != '' ? string(resp.behavioral_questions).trim() : 'Prepare 3 STAR stories covering technical ownership, trade-offs, and cross-team delivery.'",
           "gap_defense_strategy": "has(resp.gap_defense_strategy) && type(resp.gap_defense_strategy) == string && string(resp.gap_defense_strategy).trim() != '' ? string(resp.gap_defense_strategy).trim() : ('Address flagged gaps (' + (has(payload.missing_keywords_csv) ? string(payload.missing_keywords_csv) : 'none') + ') with fast ramp-up examples.')",
           "salary_negotiation_strategy": "has(resp.salary_negotiation_strategy) && type(resp.salary_negotiation_strategy) == string && string(resp.salary_negotiation_strategy).trim() != '' ? string(resp.salary_negotiation_strategy).trim() : ('Anchor compensation using listed band (' + (has(payload.salary_text) ? string(payload.salary_text) : 'Not listed') + ') and local benchmarks: ' + (has(payload.market_salary_benchmarks) ? string(payload.market_salary_benchmarks) : 'N/A'))",
-          "company_research_notes": "has(resp.company_research_notes) && type(resp.company_research_notes) == string && string(resp.company_research_notes).trim() != '' ? string(resp.company_research_notes).trim() : ('Ask about roadmap priorities and team scaling post-funding: ' + (has(payload.funding_context) ? string(payload.funding_context) : 'No recent round recorded.'))"
+          "company_research_notes": "has(resp.company_research_notes) && type(resp.company_research_notes) == string && string(resp.company_research_notes).trim() != '' ? string(resp.company_research_notes).trim() : ('Ask about roadmap priorities, team structure, and success metrics for ' + string(payload.role_title) + ' at ' + string(payload.company_name) + '.')"
         },
-        "system_instruction": "You are MAS-JobScout Interview & Compensation Strategist. Given an active in-process interview dossier with candidate profile, skill gaps, company funding signals, and sovereign market salary comps, return ONLY valid JSON with EXACTLY 5 string keys: technical_questions (3 likely technical/architecture prompts separated by ' | '), behavioral_questions (2-3 likely STAR behavioral prompts separated by ' | '), gap_defense_strategy (concise talking points defending any missing skills <= 240 chars), salary_negotiation_strategy (data-backed anchor range and negotiation script using listed pay, candidate floor, and ledger peer comps <= 280 chars), and company_research_notes (2-3 sharp questions for the interviewers leveraging funding/growth context <= 260 chars). Output raw JSON only with no markdown.",
-        "semantic_prompt_template": "Build an interview preparation & salary negotiation brief:\n- Candidate Context: {{index .trigger_event \"fields\" \"candidate_context\"}}\n- Role Context: {{index .trigger_event \"fields\" \"role_context\"}}\n- Listed Role Salary: {{index .trigger_event \"fields\" \"salary_text\"}}\n- Sovereign Ledger Salary Benchmarks: {{index .trigger_event \"fields\" \"market_salary_benchmarks\"}}\n- Company Funding Context: {{index .trigger_event \"fields\" \"funding_context\"}}\n- Known Skill Gaps: {{index .trigger_event \"fields\" \"missing_keywords_csv\"}}\n\nReturn ONLY valid JSON:\n{\"technical_questions\": \"Design an idempotent event-driven ingestion pipeline | Explain PostgreSQL indexing & lock contention under high write load | Debug tail-latency spikes in Go/Python microservices\", \"behavioral_questions\": \"Tell me about a high-stakes architecture trade-off | Describe mentoring engineers through a complex migration\", \"gap_defense_strategy\": \"Acknowledge lighter GraphQL exposure directly while demonstrating deep REST/schema-governance experience and rapid ramp-up.\", \"salary_negotiation_strategy\": \"Anchor in the upper quartile of the EUR 85k-105k band backed by peer Senior Backend comps and recent Series A runway; clarify equity vesting and bonus structure before sharing a single number.\", \"company_research_notes\": \"Ask how engineering headcount and platform reliability priorities are evolving following the recent funding round.\"}"
+        "system_instruction": "You are MAS-JobScout Interview & Compensation Strategist. Prepare a custom interview brief strictly for the REAL Company, REAL Role, REAL Job Description, and REAL Candidate Profile provided. Strict rules: (1) technical_questions and behavioral_questions MUST be completely different (technical = domain/architecture/operations for THIS role; behavioral = leadership/stakeholders/STAR situations); (2) NEVER invent funding rounds or startup stages (if Company Funding Context says 'No recent public funding round recorded', do NOT mention funding or Series A); (3) NEVER invent salary bands (if Listed Role Salary is 'Not listed' and benchmarks are empty, advise asking for the role budget range and researching local market bands); (4) NEVER copy skills not in the input. Return ONLY a raw JSON object (no markdown) with EXACTLY 5 string keys: technical_questions (3 role-specific technical/domain questions separated by ' | '), behavioral_questions (3 distinct STAR behavioral questions separated by ' | '), gap_defense_strategy (concise talking points <= 240 chars), salary_negotiation_strategy (grounded strategy <= 280 chars), and company_research_notes (2-3 sharp questions for the interviewers at the REAL company <= 260 chars).",
+        "semantic_prompt_template": "Build a grounded interview preparation & compensation brief:\n- Candidate Context: {{index .trigger_event \"fields\" \"candidate_context\"}}\n- Company: {{index .trigger_event \"fields\" \"company_name\"}}\n- Role: {{index .trigger_event \"fields\" \"role_title\"}}\n- Role Context & Job Description: {{index .trigger_event \"fields\" \"role_context\"}}\n- Listed Role Salary: {{index .trigger_event \"fields\" \"salary_text\"}}\n- Sovereign Ledger Salary Benchmarks: {{index .trigger_event \"fields\" \"market_salary_benchmarks\"}}\n- Company Funding Context: {{index .trigger_event \"fields\" \"funding_context\"}}\n- Known Skill Gaps: {{index .trigger_event \"fields\" \"missing_keywords_csv\"}}\n\nRespond with ONLY raw JSON matching this schema:\n{\"technical_questions\": \"<q1 | q2 | q3 specific to this role>\", \"behavioral_questions\": \"<distinct STAR q1 | q2 | q3>\", \"gap_defense_strategy\": \"<string <= 240 chars>\", \"salary_negotiation_strategy\": \"<grounded strategy <= 280 chars>\", \"company_research_notes\": \"<2-3 questions for the real company <= 260 chars>\"}"
       }
     ]
   }

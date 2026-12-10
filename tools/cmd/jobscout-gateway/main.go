@@ -46,6 +46,7 @@ func (g *GatewayServer) Handler() http.Handler {
 	mux.HandleFunc("/api/v1/profile", g.handleProfile)
 	mux.HandleFunc("/api/v1/profile/wipe", g.handleProfileWipe)
 	mux.HandleFunc("/api/v1/sweep", g.handleSweep)
+	mux.HandleFunc("/api/v1/funding/sweep", g.handleFundingSweep)
 	mux.HandleFunc("/api/v1/triage", g.handleTriage)
 	mux.HandleFunc("/", g.handlePortal)
 	return securityHeaders(mux)
@@ -88,7 +89,7 @@ func (g *GatewayServer) ollamaLabel() string {
 	if strings.TrimSpace(g.OllamaModel) != "" {
 		return g.OllamaModel
 	}
-	return "qwen2.5-coder:0.5b"
+	return "qwen2.5:7b"
 }
 
 func (g *GatewayServer) handlePortal(w http.ResponseWriter, r *http.Request) {
@@ -204,18 +205,39 @@ func (g *GatewayServer) handleDashboard(w http.ResponseWriter, r *http.Request) 
 	funding := queryOrEmpty(BuildPublicFundingSignalsSQL())
 
 	var funnel PipelineFunnel
+	var recQual, recScored, recTailReq, recTailDone, recPrepReq, recPrepDone int
 	for _, r := range queryOrEmpty(funnelSQL) {
 		cnt := asIntVal(r["cnt"])
+		rec := asIntVal(r["recent_cnt"])
 		switch fmt.Sprint(r["stage"]) {
 		case "RawJobPosting":
 			funnel.RawIngested = cnt
 		case "QualifiedJobCandidate":
 			funnel.GateQualified = cnt
+			recQual = rec
 		case "JobAISemanticVerdict":
 			funnel.AIVerdicts = cnt
 		case "ScoredJobOpportunity":
 			funnel.ScoredTotal = cnt
+			recScored = rec
+		case "CVTailoringRequest":
+			recTailReq = rec
+		case "TailoredCVSuggestions":
+			recTailDone = rec
+		case "InterviewPrepRequest":
+			recPrepReq = rec
+		case "InterviewPrepBrief":
+			recPrepDone = rec
 		}
+	}
+	if recQual > recScored {
+		funnel.PendingJobs = recQual - recScored
+	}
+	if recTailReq > recTailDone {
+		funnel.PendingTailor = recTailReq - recTailDone
+	}
+	if recPrepReq > recPrepDone {
+		funnel.PendingPrep = recPrepReq - recPrepDone
 	}
 
 	kpis := DashboardKPIs{
@@ -373,6 +395,36 @@ func (g *GatewayServer) handleTriage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "action": req.Action, "candidate_id": owner.OwnerID})
 }
 
+func (g *GatewayServer) handleFundingSweep(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
+		return
+	}
+	owner, ok := g.resolveOwner(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "authentication required"})
+		return
+	}
+	env := map[string]any{
+		"$type":     "FundingSweepRequest",
+		"$version":  "1.0.0",
+		"$group":    "jobscout-public",
+		"$producer": owner.OwnerID,
+		"$user":     g.BinduUser,
+		"$when":     time.Now().UTC().Format(time.RFC3339),
+		"fields": map[string]any{
+			"feeds_csv":    "techcrunch_venture_rss,eu_startups_rss,crunchbase_news_rss,sifted_rss",
+			"max_per_feed": 15,
+		},
+	}
+	if _, err := g.Backend.PublishBatch([]map[string]any{env}); err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": "failed to trigger funding sweep"})
+		return
+	}
+	log.Printf("[funding_sweep] ok owner=%s ip=%s", owner.OwnerID, clientIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -448,7 +500,7 @@ func main() {
 		binduInsecure = flag.Bool("bindu-insecure", false, "Skip TLS verification on local loopback (dev only)")
 		publicURL     = flag.String("public-url", "http://127.0.0.1:8788", "Public HTTPS URL of this portal")
 		secureCookie  = flag.Bool("secure-cookie", true, "Set Secure flag on session cookie (true behind HTTPS/Cloudflare)")
-		ollamaModel   = flag.String("ollama-model", "qwen2.5-coder:0.5b", "Display label for local Ollama model shown in privacy banner")
+		ollamaModel   = flag.String("ollama-model", "qwen2.5:7b", "Display label for local Ollama model shown in privacy banner")
 	)
 	flag.Parse()
 

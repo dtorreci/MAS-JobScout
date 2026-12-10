@@ -40,6 +40,11 @@ const portalHTML = `<!doctype html>
   .msg{padding:10px 12px;border-radius:8px;margin:10px 0;font-size:13px}
   .msg.ok{background:#052e16;color:#86efac}
   .msg.err{background:#450a0a;color:#fca5a5}
+  .queue-bar{display:flex;align-items:center;gap:10px;background:#172554;border:1px solid #2563eb;color:#dbeafe;padding:11px 14px;border-radius:10px;font-size:13px;margin-bottom:12px}
+  .spin{width:16px;height:16px;border:2.5px solid #60a5fa;border-top-color:transparent;border-radius:50%;display:inline-block;flex-shrink:0;animation:jsSpin .85s linear infinite}
+  @keyframes jsSpin{to{transform:rotate(360deg)}}
+  .pill-idle{background:#052e16;color:#4ade80;border:1px solid #166534}
+  .pill-busy{background:#1e3a8a;color:#93c5fd;border:1px solid #3b82f6}
 </style>
 </head>
 <body>
@@ -47,7 +52,7 @@ const portalHTML = `<!doctype html>
   <div id="loginView" class="card" style="max-width:540px;margin:60px auto">
     <div class="row" style="justify-content:space-between;margin-bottom:10px">
       <h2 style="margin:0" data-i18n="login_title"></h2>
-      <button class="sec sm" onclick="toggleLang()" id="langBtnLogin">ES / EN</button>
+      <select id="langSelLogin" onchange="setLang(this.value)" style="width:auto;padding:5px 9px;font-size:12px"><option value="es">🌐 ES</option><option value="en">🌐 EN</option><option value="it">🌐 IT</option></select>
     </div>
     <div class="privacy-bar" id="loginPrivacyBox"></div>
     <label for="tok" data-i18n="token_label"></label>
@@ -59,11 +64,11 @@ const portalHTML = `<!doctype html>
   <div id="appView" class="hidden">
     <div class="row" style="justify-content:space-between;margin-bottom:12px">
       <div>
-        <h2 style="margin:0">MAS-JobScout <span id="ownerBadge" class="badge b-acc"></span></h2>
+        <h2 style="margin:0">MAS-JobScout <span id="ownerBadge" class="badge b-acc"></span> <span id="aiStatusPill" class="badge pill-idle"></span></h2>
         <div style="font-size:12px;color:var(--dim)" id="postureLine"></div>
       </div>
       <div class="row">
-        <button class="sec sm" onclick="toggleLang()" id="langBtnApp">ES / EN</button>
+        <select id="langSelApp" onchange="setLang(this.value)" style="width:auto;padding:5px 9px;font-size:12px"><option value="es">🌐 ES</option><option value="en">🌐 EN</option><option value="it">🌐 IT</option></select>
         <button class="sec" onclick="loadDash()" data-i18n="refresh_btn"></button>
         <button class="sec" onclick="doLogout()" data-i18n="logout_btn"></button>
       </div>
@@ -84,6 +89,7 @@ const portalHTML = `<!doctype html>
       <button class="tab" data-tab="funding" onclick="showTab('funding',this)" data-i18n="tab_funding"></button>
     </div>
 
+    <div id="ollamaQueueBox"></div>
     <div id="statusBox"></div>
 
     <div id="tab-opps" class="card">
@@ -149,7 +155,10 @@ const portalHTML = `<!doctype html>
     </div>
 
     <div id="tab-funding" class="card hidden">
-      <h3 style="margin-top:0" data-i18n="funding_heading"></h3>
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <h3 style="margin:0" data-i18n="funding_heading"></h3>
+        <button onclick="runFundingSweep()" data-i18n="funding_btn"></button>
+      </div>
       <div style="overflow-x:auto"><table id="fundTbl"></table></div>
     </div>
   </div>
@@ -193,7 +202,7 @@ const I18N = {
     none: 'Ninguno',
     profile_heading: 'Perfil Técnico Anónimo (Zero-CV · Sin PII)',
     profile_intro: 'Rellena solo tus datos profesionales. <b>No escribas</b> tu nombre real, teléfono, email, DNI ni dirección. Si prefieres extraer skills desde tu PDF en local sin subir el archivo, usa <code>jobscout-push --cv tu_cv.pdf --privacy-strict --dry-run --print-json</code>.',
-    lbl_country: 'País (en inglés, ej. Spain)',
+    lbl_country: 'País o Regiones (CSV en inglés, ej. Spain, Europe, France)',
     lbl_city: 'Ciudad (solo si buscas híbrido/presencial)',
     lbl_cat: 'Categoría Principal',
     lbl_langs: 'Idiomas (CSV en inglés)',
@@ -239,7 +248,16 @@ const I18N = {
     empty_fups: 'Sin recordatorios pendientes.',
     th_comp: 'Empresa', th_title: 'Rol', th_status: 'Estado', th_updated: 'Actualizado', th_notes: 'Notas', th_rec: 'Recomendación',
     funding_heading: 'Funding Radar (RSS Abierto · Alternativa soberana a Crunchbase)',
-    empty_funding: 'Sin señales de financiación registradas aún.',
+    queue_jobs: (n)=>'Ollama local está evaluando '+n+' vacante(s) en cola (CPU local ~1-2 min/oferta)... actualizando cada 8s.',
+    queue_copilot: 'Ollama local está generando tu CV Tailoring / Interview Prep (CPU local ~1-2 min)... actualizando cada 8s.',
+    queue_both: (n)=>'Ollama local está evaluando '+n+' vacante(s) y generando tu asistente de CV/Entrevista... actualizando cada 8s.',
+    queue_sweep: 'Buscando nuevas ofertas en las fuentes verificadas y enviando al filtro CEL / Ollama...',
+    ai_idle: '● IA local lista',
+    ai_busy: (s)=>'↻ IA local trabajando ('+s+'s)',
+    funding_btn: 'Actualizar Funding Radar',
+    msg_funding_ok: 'Rastreo de rondas de financiación lanzado (TechCrunch, EU-Startups, Crunchbase News, Sifted)... actualizando...',
+    msg_funding_err: 'Error lanzando el rastreo de financiación.',
+    empty_funding: 'Sin señales de financiación registradas aún. Pulsa "Actualizar Funding Radar".',
     th_round: 'Ronda', th_amount: 'Importe', th_ats: 'ATS Slug', th_source: 'Fuente', th_news: 'Noticia'
   },
   en: {
@@ -278,7 +296,7 @@ const I18N = {
     none: 'None',
     profile_heading: 'Anonymous Technical Profile (Zero-CV · Zero PII)',
     profile_intro: 'Enter only professional criteria. <b>Do NOT enter</b> your real name, phone, email, national ID, or street address. To extract skills locally from a PDF without uploading it, use <code>jobscout-push --cv resume.pdf --privacy-strict --dry-run --print-json</code>.',
-    lbl_country: 'Country (in English, e.g. United States, UK, Spain)',
+    lbl_country: 'Country or Regions (CSV, e.g. Spain, Europe, UK, US)',
     lbl_city: 'City (only if open to hybrid/on-site)',
     lbl_cat: 'Primary Category',
     lbl_langs: 'Spoken Languages (CSV)',
@@ -324,21 +342,127 @@ const I18N = {
     empty_fups: 'No pending follow-ups.',
     th_comp: 'Company', th_title: 'Role', th_status: 'Status', th_updated: 'Updated', th_notes: 'Notes', th_rec: 'Recommendation',
     funding_heading: 'Funding Radar (Open RSS · Sovereign Crunchbase Alternative)',
-    empty_funding: 'No funding signals ingested yet.',
+    queue_jobs: (n)=>'Local Ollama is scoring '+n+' queued job(s) (CPU ~1-2 min/job)... auto-refreshing every 8s.',
+    queue_copilot: 'Local Ollama is generating your CV Tailoring / Interview Prep brief (CPU ~1-2 min)... auto-refreshing every 8s.',
+    queue_both: (n)=>'Local Ollama is scoring '+n+' job(s) and generating your CV/Interview brief... auto-refreshing every 8s.',
+    queue_sweep: 'Fetching new job postings from verified sources and queueing for CEL / Ollama...',
+    ai_idle: '● Local AI ready',
+    ai_busy: (s)=>'↻ Local AI working ('+s+'s)',
+    funding_btn: 'Refresh Funding Radar',
+    msg_funding_ok: 'Funding sweep triggered (TechCrunch, EU-Startups, Crunchbase News, Sifted)... refreshing...',
+    msg_funding_err: 'Failed to trigger funding sweep.',
+    empty_funding: 'No funding signals ingested yet. Click "Refresh Funding Radar".',
     th_round: 'Round', th_amount: 'Amount', th_ats: 'ATS Slug', th_source: 'Source', th_news: 'Headline'
+  },
+  it: {
+    page_title: 'MAS-JobScout · Portale Privato Sovrano',
+    login_title: 'MAS-JobScout · Portale Privato',
+    login_privacy: '<b>Privacy by design:</b><br>• IA <b>100% Ollama locale</b> su questo server (zero invio a OpenAI/Google).<br>• <b>Non caricare mai il tuo CV in PDF</b>: usa il modulo anonimo Zero-CV oppure la CLI locale <code>jobscout-push --privacy-strict</code>.<br>• Isolamento rigoroso tramite token SHA-256: vedi solo il tuo spazio privato.',
+    token_label: 'Token personale (js_...)',
+    token_ph: 'js_tuonome_...',
+    login_btn: 'Accedi al mio spazio privato',
+    invalid_token: 'Token non valido.',
+    refresh_btn: 'Aggiorna',
+    logout_btn: 'Esci',
+    sovereign_mode: 'Modalità Sovrana Attiva:',
+    ai_banner_suffix: '· Zero LLM Cloud · Zero CV originali salvati',
+    tab_opps: 'Offerte',
+    tab_profile: 'Il Mio Profilo (Zero-CV)',
+    tab_tailor: 'CV Tailoring',
+    tab_prep: 'Interview Prep',
+    tab_tracker: 'Tracker & Follow-Up',
+    tab_funding: 'Funding Radar',
+    kpi_opps: 'Offerte Verificate',
+    kpi_top: 'Top Match (>=80)',
+    kpi_funded: 'Appena Finanziate',
+    kpi_tailor: 'CV Tailoring',
+    kpi_prep: 'Interview Prep',
+    kpi_apps: 'Candidature',
+    opps_heading: 'Offerte Verificate e Valutate',
+    search_q_ph: 'Query (es. AI cloud architect)',
+    search_loc_ph: 'Paese o "remote"',
+    search_btn: 'Cerca nuove offerte',
+    funnel_fmt: (f)=>'Funnel live: '+f.raw_ingested+' ricevute → '+f.gate_qualified+' passate al filtro CEL → '+f.ai_verdicts+' valutate da Ollama → '+f.scored_total+' classificate',
+    empty_opps_default: 'Nessuna offerta valutata ancora. Salva il tuo profilo anonimo e clicca su "Cerca nuove offerte".',
+    empty_opps_filtered: (n)=>n+' annunci analizzati, ma il filtro Zero-AI li ha scartati tutti. Verifica in "Il Mio Profilo" che "Ruoli Prioritari" siano titoli brevi separati da virgola (es. AI Architect, Backend Engineer) e prova con il paese in inglese (es. Italy) o "remote".',
+    empty_opps_scoring: (n)=>n+' annunci hanno superato il filtro Zero-AI e sono in valutazione da Ollama locale... clicca su Aggiorna tra qualche secondo.',
+    th_score: 'Score', th_role: 'Azienda & Ruolo', th_salary: 'RAL / Comps', th_gaps: 'Gap ATS', th_actions: 'Azioni',
+    none: 'Nessuno',
+    profile_heading: 'Profilo Tecnico Anonimo (Zero-CV · Zero PII)',
+    profile_intro: 'Inserisci solo criteri professionali. <b>Non scrivere</b> il tuo nome reale, telefono, email, codice fiscale o indirizzo. Per estrarre le skill in locale dal PDF senza caricarlo, usa <code>jobscout-push --cv cv.pdf --privacy-strict --dry-run --print-json</code>.',
+    lbl_country: 'Paese o Regioni (CSV in inglese, es. Italy, Europe, Spain)',
+    lbl_city: 'Città (solo se cerchi ibrido/in sede)',
+    lbl_cat: 'Categoria Principale',
+    lbl_langs: 'Lingue parlate (CSV in inglese)',
+    lbl_t1: 'Ruoli Prioritari — titoli brevi separati da virgola (NON un paragrafo)',
+    lbl_t2: 'Ruoli Secondari (CSV)',
+    lbl_core: 'Core Skills (CSV)',
+    lbl_bonus: 'Bonus Skills (CSV)',
+    lbl_reg: 'Regioni Remote (CSV in inglese)',
+    lbl_rej: 'Parole da Escludere nel Titolo (CSV)',
+    lbl_sal: 'RAL Minima Annuale',
+    lbl_cur: 'Valuta',
+    lbl_sum: 'Sintesi tecnica anonima (2-3 frasi, senza dati personali)',
+    ph_city: 'Milano, Roma (opzionale)',
+    ph_cat: 'Backend, AI, Innovation, Product...',
+    ph_t1: 'Backend Engineer,Staff Engineer,AI Architect,Product Manager',
+    ph_t2: 'Platform Engineer,Solutions Architect',
+    ph_core: 'go,python,postgresql,docker,kubernetes',
+    ph_bonus: 'kafka,mqtt,llm,terraform',
+    ph_sum: 'Profilo senior con 8+ anni in architetture cloud, sistemi distribuiti e IA.',
+    chk_remote: '100% Remoto', chk_hybrid: 'Ibrido', chk_onsite: 'In sede', chk_freelance: 'Freelance / P.IVA',
+    save_profile_btn: 'Salva Profilo Anonimo',
+    wipe_profile_btn: 'Cancella / Anonimizza Profilo',
+    warn_t1_para: 'Attenzione: "Ruoli Prioritari" deve contenere titoli brevi separati da virgola (es. AI Architect, Cloud Architect), non un paragrafo intero.',
+    msg_profile_saved: (n)=>'Profilo anonimo salvato (PII oscurate lato server: '+n+', zero CV originali salvati).',
+    confirm_wipe: 'Sovrascrivere il tuo profilo con un record vuoto e anonimizzato?',
+    msg_wiped: 'Profilo cancellato e anonimizzato.',
+    msg_wipe_err: 'Errore durante la cancellazione del profilo.',
+    msg_sweep_ok: (q,loc)=>'Ricerca avviata (query="'+(q||'default')+'", località="'+loc+'", max=15/fonte). Aggiornamento risultati da Ollama locale...',
+    msg_sweep_err: 'Errore durante l\'avvio della ricerca.',
+    msg_triage_sending: (a,c)=>'Registrazione "'+a+'" per '+c+'...',
+    msg_triage_ok: (a,c,extra)=>'Azione "'+a+'" registrata per '+c+extra,
+    extra_tailor: ' — generazione piano CV Tailoring con Ollama locale...',
+    extra_prep: ' — generazione pack Interview Prep & negoziazione con Ollama locale...',
+    tailor_heading: 'CV Tailoring (attivato con Shortlist)',
+    empty_tailor: 'Clicca su Shortlist su un\'offerta per generare automaticamente suggerimenti per il CV con Ollama locale.',
+    lbl_ats_kw: 'Keyword ATS', lbl_headline: 'Titolo', lbl_bullets: 'Adattamento Bullet', lbl_gaps: 'Gestione Gap', lbl_hook: 'Spunto Presentazione',
+    prep_heading: 'Interview Prep & Negoziazione RAL (attivato con Interview)',
+    empty_prep: 'Clicca su Interview su un\'offerta per generare domande e strategia salariale.',
+    lbl_tech_q: 'Domande Tecniche', lbl_beh_q: 'Domande Comportamentali', lbl_gap_def: 'Difesa dei Gap', lbl_sal_strat: 'Negoziazione Salariale', lbl_comp_res: 'Azienda & Funding',
+    tracker_heading: 'Il Mio Tracker Candidature (60 giorni)',
+    followups_heading: 'Promemoria Follow-Up in sospeso',
+    empty_apps: 'Nessuna candidatura registrata ancora.',
+    empty_fups: 'Nessun follow-up in sospeso.',
+    th_comp: 'Azienda', th_title: 'Ruolo', th_status: 'Stato', th_updated: 'Aggiornato', th_notes: 'Note', th_rec: 'Consiglio',
+    funding_heading: 'Funding Radar (RSS Aperti · Alternativa sovrana a Crunchbase)',
+    queue_jobs: (n)=>'Ollama locale sta valutando '+n+' offerta/e in coda (CPU ~1-2 min/offerta)... aggiornamento ogni 8s.',
+    queue_copilot: 'Ollama locale sta generando il tuo CV Tailoring / Interview Prep (CPU ~1-2 min)... aggiornamento ogni 8s.',
+    queue_both: (n)=>'Ollama locale sta valutando '+n+' offerta/e e generando il tuo assistente CV/Colloquio... aggiornamento ogni 8s.',
+    queue_sweep: 'Ricerca nuove offerte dalle fonti verificate e invio a filtro CEL / Ollama...',
+    ai_idle: '● IA locale pronta',
+    ai_busy: (s)=>'↻ IA locale al lavoro ('+s+'s)',
+    funding_btn: 'Aggiorna Funding Radar',
+    msg_funding_ok: 'Scansione round di finanziamento avviata (TechCrunch, EU-Startups, Crunchbase News, Sifted)... aggiornamento...',
+    msg_funding_err: 'Errore durante l\'aggiornamento del Funding Radar.',
+    empty_funding: 'Nessun segnale di finanziamento registrato ancora. Clicca su "Aggiorna Funding Radar".',
+    th_round: 'Round', th_amount: 'Importo', th_ats: 'ATS Slug', th_source: 'Fonte', th_news: 'Notizia'
   }
 };
 
 function detectLang(){
   const saved = localStorage.getItem('js_lang');
-  if(saved === 'es' || saved === 'en') return saved;
-  const nav = (navigator.languages && navigator.languages[0]) || navigator.language || 'en';
-  return String(nav).toLowerCase().startsWith('es') ? 'es' : 'en';
+  if(saved === 'es' || saved === 'en' || saved === 'it') return saved;
+  const nav = String((navigator.languages && navigator.languages[0]) || navigator.language || 'en').toLowerCase();
+  if(nav.startsWith('es')) return 'es';
+  if(nav.startsWith('it')) return 'it';
+  return 'en';
 }
 let LANG = detectLang();
 function t(key){ return (I18N[LANG] && I18N[LANG][key]) || I18N.en[key] || key; }
-function toggleLang(){
-  LANG = (LANG === 'es') ? 'en' : 'es';
+function setLang(l){
+  if(!I18N[l]) return;
+  LANG = l;
   localStorage.setItem('js_lang', LANG);
   applyLang();
   if(DATA) renderAll();
@@ -346,9 +470,8 @@ function toggleLang(){
 function applyLang(){
   document.documentElement.lang = LANG;
   document.title = t('page_title');
-  const lbl = LANG === 'es' ? '🌐 EN' : '🌐 ES';
-  document.getElementById('langBtnLogin').textContent = lbl;
-  document.getElementById('langBtnApp').textContent = lbl;
+  document.getElementById('langSelLogin').value = LANG;
+  document.getElementById('langSelApp').value = LANG;
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const v = t(el.getAttribute('data-i18n'));
     if(typeof v === 'string') el.textContent = v;
@@ -368,6 +491,52 @@ function applyLang(){
 }
 
 let DATA = null;
+let autoPollTimer = null;
+let tickTimer = null;
+let busyStartedAt = 0;
+let sweepBusyUntil = 0;
+let pendingCopilot = null; // {kind:'tailor'|'prep', prevTs:string, until:number}
+let profileHydrated = false;
+function stopAutoPoll(){
+  if(autoPollTimer){ clearInterval(autoPollTimer); autoPollTimer = null; }
+  if(tickTimer){ clearInterval(tickTimer); tickTimer = null; }
+  busyStartedAt = 0;
+}
+function updateQueueStatus(){
+  const box = document.getElementById('ollamaQueueBox');
+  const pill = document.getElementById('aiStatusPill');
+  if(!DATA){ box.innerHTML = ''; if(pill){ pill.textContent = ''; } stopAutoPoll(); return; }
+  const f = DATA.funnel || {pending_jobs:0,pending_tailor:0,pending_prep:0};
+  const pendingJobs = Math.max(0, f.pending_jobs || 0);
+  const serverCopilot = ((f.pending_tailor || 0) + (f.pending_prep || 0)) > 0;
+  if(pendingCopilot){
+    const latestTs = pendingCopilot.kind === 'tailor'
+      ? ((DATA.cv_tailoring && DATA.cv_tailoring[0] && DATA.cv_tailoring[0].generated_at) || '')
+      : ((DATA.interview_prep && DATA.interview_prep[0] && DATA.interview_prep[0].prepared_at) || '');
+    if(Date.now() > pendingCopilot.until || (latestTs && latestTs !== pendingCopilot.prevTs)){
+      pendingCopilot = null;
+    }
+  }
+  const hasCopilot = serverCopilot || !!pendingCopilot;
+  const hasSweep = Date.now() < sweepBusyUntil;
+  if(pendingJobs > 0 || hasCopilot || hasSweep){
+    if(!busyStartedAt) busyStartedAt = Date.now();
+    const secs = Math.max(1, Math.floor((Date.now() - busyStartedAt) / 1000));
+    let msg = '';
+    if(pendingJobs > 0 && hasCopilot) msg = t('queue_both')(pendingJobs);
+    else if(pendingJobs > 0) msg = t('queue_jobs')(pendingJobs);
+    else if(hasCopilot) msg = t('queue_copilot');
+    else msg = t('queue_sweep');
+    box.innerHTML = '<div class="queue-bar"><span class="spin"></span><div><b>'+esc(t('ai_busy')(secs))+'</b> — '+esc(msg)+'</div></div>';
+    if(pill){ pill.className = 'badge pill-busy'; pill.textContent = t('ai_busy')(secs); }
+    if(!autoPollTimer){ autoPollTimer = setInterval(()=>{ loadDash(true); }, 8000); }
+    if(!tickTimer){ tickTimer = setInterval(()=>{ updateQueueStatus(); }, 1000); }
+  } else {
+    box.innerHTML = '';
+    if(pill){ pill.className = 'badge pill-idle'; pill.textContent = t('ai_idle'); }
+    stopAutoPoll();
+  }
+}
 function esc(s){return String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
 function setMsg(txt, ok=true){document.getElementById('statusBox').innerHTML = txt ? '<div class="msg '+(ok?'ok':'err')+'">'+esc(txt)+'</div>' : '';}
 function showTab(name, btn){
@@ -384,23 +553,29 @@ async function doLogin(){
   await loadDash();
 }
 async function doLogout(){
+  stopAutoPoll();
+  pendingCopilot = null;
+  profileHydrated = false;
   await fetch('/api/v1/auth/logout',{method:'POST'});
   document.getElementById('appView').classList.add('hidden');
   document.getElementById('loginView').classList.remove('hidden');
 }
-function renderAll(){
+function renderAll(isAutoPoll=false){
   document.getElementById('ownerBadge').textContent = DATA.owner.display_name + ' (' + DATA.owner.owner_id + ')';
   document.getElementById('postureLine').textContent = 'Namespace: ' + DATA.owner.bindu_group + ' · ' + DATA.privacy_posture.owner_isolation;
   document.getElementById('aiBanner').textContent = DATA.privacy_posture.ai_engine + ' ' + t('ai_banner_suffix');
-  renderKPIs(); renderOpps(); renderProfile(); renderTailor(); renderPrep(); renderTracker(); renderFunding();
+  renderKPIs(); renderOpps();
+  if(!isAutoPoll || !profileHydrated){ renderProfile(); profileHydrated = true; }
+  renderTailor(); renderPrep(); renderTracker(); renderFunding();
+  updateQueueStatus();
 }
-async function loadDash(){
+async function loadDash(isAutoPoll=false){
   const r = await fetch('/api/v1/dashboard');
-  if(r.status===401){document.getElementById('loginView').classList.remove('hidden');document.getElementById('appView').classList.add('hidden');return;}
+  if(r.status===401){stopAutoPoll();document.getElementById('loginView').classList.remove('hidden');document.getElementById('appView').classList.add('hidden');return;}
   DATA = await r.json();
   document.getElementById('loginView').classList.add('hidden');
   document.getElementById('appView').classList.remove('hidden');
-  renderAll();
+  renderAll(isAutoPoll);
 }
 function renderKPIs(){
   const k = DATA.kpis;
@@ -530,15 +705,24 @@ async function runSweep(){
     q = roles.length ? roles[0] : (String(DATA.profile.primary_category||'') + ' ' + skills.join(' ')).trim();
   }
   let loc = document.getElementById('sweepLoc').value.trim() || (DATA && DATA.profile && DATA.profile.country) || 'remote';
-  if(['cualquiera','any','worldwide','global','anywhere'].includes(loc.toLowerCase())) loc = 'remote';
+  if(['cualquiera','any','worldwide','global','anywhere','qualsiasi','ovunque','remoto'].includes(loc.toLowerCase())) loc = 'remote';
   const r = await fetch('/api/v1/sweep',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sources_csv:'himalayas,remotive,arbeitnow,hiringcafe_mcp',search_query:q,location_filter:loc,max_per_source:15})});
   setMsg(r.ok ? t('msg_sweep_ok')(q, loc) : t('msg_sweep_err'), r.ok);
-  if(r.ok){ setTimeout(loadDash, 3500); setTimeout(loadDash, 11000); }
+  if(r.ok){ sweepBusyUntil = Date.now() + 18000; updateQueueStatus(); setTimeout(()=>{ loadDash(true); }, 3500); }
+}
+let triageBusy = false;
+async function runFundingSweep(){
+  const r = await fetch('/api/v1/funding/sweep',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  setMsg(r.ok ? t('msg_funding_ok') : t('msg_funding_err'), r.ok);
+  if(r.ok){ setTimeout(loadDash, 4000); setTimeout(loadDash, 10000); }
 }
 async function triageIdx(idx, action){
+  if(triageBusy) return;
   const o = (DATA && DATA.opportunities && DATA.opportunities[idx]) ? DATA.opportunities[idx] : null;
   if(!o) return;
-  await triage(o.job_id, o.url, o.company, o.title, action);
+  triageBusy = true;
+  try { await triage(o.job_id, o.url, o.company, o.title, action); }
+  finally { setTimeout(()=>{ triageBusy = false; }, 1200); }
 }
 async function triage(job_id,url,company,title,action){
   setMsg(t('msg_triage_sending')(action, company), true);
@@ -547,8 +731,16 @@ async function triage(job_id,url,company,title,action){
   if(r.ok){
     const extra = action==='shortlisted' ? t('extra_tailor') : (action==='interview_booked' ? t('extra_prep') : '');
     setMsg(t('msg_triage_ok')(action, company, extra), true);
-    setTimeout(loadDash, 1500);
-    if(action==='shortlisted' || action==='interview_booked'){ setTimeout(loadDash, 6000); setTimeout(loadDash, 14000); }
+    if(action==='shortlisted'){
+      const prevTs = (DATA && DATA.cv_tailoring && DATA.cv_tailoring[0] && DATA.cv_tailoring[0].generated_at) || '';
+      pendingCopilot = {kind:'tailor', prevTs, until: Date.now() + 210000};
+      updateQueueStatus();
+    } else if(action==='interview_booked'){
+      const prevTs = (DATA && DATA.interview_prep && DATA.interview_prep[0] && DATA.interview_prep[0].prepared_at) || '';
+      pendingCopilot = {kind:'prep', prevTs, until: Date.now() + 210000};
+      updateQueueStatus();
+    }
+    setTimeout(()=>{ loadDash(true); }, 2500);
   } else {
     setMsg('Error: '+(j.error||r.status), false);
   }

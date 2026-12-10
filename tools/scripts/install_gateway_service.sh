@@ -14,7 +14,7 @@ TOOLS_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 
 PUBLIC_URL="${JOBSCOUT_PUBLIC_URL:-https://jobscout.your-domain.example}"
 BINDU_SVC_USER="${JOBSCOUT_BINDU_USER:-jobscout-gw}"
-OLLAMA_MODEL="${JOBSCOUT_OLLAMA_MODEL:-qwen2.5-coder:0.5b}"
+OLLAMA_MODEL="${JOBSCOUT_OLLAMA_MODEL:-qwen2.5:7b}"
 CONFIG_DIR="${HOME}/.config/jobscout-gateway"
 ENV_FILE="${CONFIG_DIR}/env"
 OWNERS_FILE="${CONFIG_DIR}/owners.json"

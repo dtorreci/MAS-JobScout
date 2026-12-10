@@ -26,6 +26,9 @@ type PipelineFunnel struct {
 	GateQualified int `json:"gate_qualified"`
 	AIVerdicts    int `json:"ai_verdicts"`
 	ScoredTotal   int `json:"scored_total"`
+	PendingJobs   int `json:"pending_jobs"`
+	PendingTailor int `json:"pending_tailor"`
+	PendingPrep   int `json:"pending_prep"`
 }
 
 type OwnerMeta struct {
@@ -199,21 +202,27 @@ func BuildOwnerTailoringSQL(owner *OwnerConfig) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf(`SELECT
-  "$when" AS generated_at,
-  json_extract(raw_json, '$.fields.job_id') AS job_id,
-  json_extract(raw_json, '$.fields.company') AS company,
-  json_extract(raw_json, '$.fields.title') AS title,
-  json_extract(raw_json, '$.fields.url') AS url,
-  json_extract(raw_json, '$.fields.ats_keywords_to_add_csv') AS ats_keywords_to_add_csv,
-  json_extract(raw_json, '$.fields.summary_headline') AS summary_headline,
-  json_extract(raw_json, '$.fields.bullet_rewrites') AS bullet_rewrites,
-  json_extract(raw_json, '$.fields.gap_mitigation_plan') AS gap_mitigation_plan,
-  json_extract(raw_json, '$.fields.cover_note_hook') AS cover_note_hook
-FROM v_messages
-WHERE "$type" = 'TailoredCVSuggestions'
-  AND LOWER(json_extract(raw_json, '$.fields.candidate_id')) IN %s
-ORDER BY "$when" DESC
+	return fmt.Sprintf(`WITH latest_tailor AS (
+  SELECT
+    "$when" AS generated_at,
+    json_extract(raw_json, '$.fields.job_id') AS job_id,
+    json_extract(raw_json, '$.fields.company') AS company,
+    json_extract(raw_json, '$.fields.title') AS title,
+    json_extract(raw_json, '$.fields.url') AS url,
+    json_extract(raw_json, '$.fields.ats_keywords_to_add_csv') AS ats_keywords_to_add_csv,
+    json_extract(raw_json, '$.fields.summary_headline') AS summary_headline,
+    json_extract(raw_json, '$.fields.bullet_rewrites') AS bullet_rewrites,
+    json_extract(raw_json, '$.fields.gap_mitigation_plan') AS gap_mitigation_plan,
+    json_extract(raw_json, '$.fields.cover_note_hook') AS cover_note_hook,
+    ROW_NUMBER() OVER (PARTITION BY json_extract(raw_json, '$.fields.job_id') ORDER BY datetime("$when") DESC) AS rn
+  FROM v_messages
+  WHERE "$type" = 'TailoredCVSuggestions'
+    AND LOWER(json_extract(raw_json, '$.fields.candidate_id')) IN %s
+)
+SELECT generated_at, job_id, company, title, url, ats_keywords_to_add_csv, summary_headline, bullet_rewrites, gap_mitigation_plan, cover_note_hook
+FROM latest_tailor
+WHERE rn = 1
+ORDER BY datetime(generated_at) DESC
 LIMIT 50`, inIDs), nil
 }
 
@@ -222,19 +231,25 @@ func BuildOwnerInterviewPrepSQL(owner *OwnerConfig) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf(`SELECT
-  "$when" AS prepared_at,
-  json_extract(raw_json, '$.fields.company_name') AS company_name,
-  json_extract(raw_json, '$.fields.role_title') AS role_title,
-  json_extract(raw_json, '$.fields.technical_questions') AS technical_questions,
-  json_extract(raw_json, '$.fields.behavioral_questions') AS behavioral_questions,
-  json_extract(raw_json, '$.fields.gap_defense_strategy') AS gap_defense_strategy,
-  json_extract(raw_json, '$.fields.salary_negotiation_strategy') AS salary_negotiation_strategy,
-  json_extract(raw_json, '$.fields.company_research_notes') AS company_research_notes
-FROM v_messages
-WHERE "$type" = 'InterviewPrepBrief'
-  AND LOWER(json_extract(raw_json, '$.fields.candidate_id')) IN %s
-ORDER BY "$when" DESC
+	return fmt.Sprintf(`WITH latest_prep AS (
+  SELECT
+    "$when" AS prepared_at,
+    json_extract(raw_json, '$.fields.company_name') AS company_name,
+    json_extract(raw_json, '$.fields.role_title') AS role_title,
+    json_extract(raw_json, '$.fields.technical_questions') AS technical_questions,
+    json_extract(raw_json, '$.fields.behavioral_questions') AS behavioral_questions,
+    json_extract(raw_json, '$.fields.gap_defense_strategy') AS gap_defense_strategy,
+    json_extract(raw_json, '$.fields.salary_negotiation_strategy') AS salary_negotiation_strategy,
+    json_extract(raw_json, '$.fields.company_research_notes') AS company_research_notes,
+    ROW_NUMBER() OVER (PARTITION BY LOWER(json_extract(raw_json, '$.fields.company_name')), LOWER(json_extract(raw_json, '$.fields.role_title')) ORDER BY datetime("$when") DESC) AS rn
+  FROM v_messages
+  WHERE "$type" = 'InterviewPrepBrief'
+    AND LOWER(json_extract(raw_json, '$.fields.candidate_id')) IN %s
+)
+SELECT prepared_at, company_name, role_title, technical_questions, behavioral_questions, gap_defense_strategy, salary_negotiation_strategy, company_research_notes
+FROM latest_prep
+WHERE rn = 1
+ORDER BY datetime(prepared_at) DESC
 LIMIT 50`, inIDs), nil
 }
 
@@ -247,10 +262,11 @@ func BuildOwnerFunnelSQL(owner *OwnerConfig) (string, error) {
 	}
 	return fmt.Sprintf(`SELECT
   "$type" AS stage,
-  COUNT(*) AS cnt
+  COUNT(*) AS cnt,
+  SUM(CASE WHEN datetime("$when") >= datetime('now', '-10 minutes') THEN 1 ELSE 0 END) AS recent_cnt
 FROM v_messages
 WHERE (
-    "$type" IN ('RawJobPosting', 'JobAISemanticVerdict', 'ScoredJobOpportunity')
+    "$type" IN ('RawJobPosting', 'JobAISemanticVerdict', 'ScoredJobOpportunity', 'CVTailoringRequest', 'TailoredCVSuggestions', 'InterviewPrepRequest', 'InterviewPrepBrief')
     OR ("$type" = 'QualifiedJobCandidate' AND COALESCE(CAST(json_extract(raw_json, '$.fields.heuristic_score') AS REAL), 0.0) >= 50.0)
   )
   AND LOWER(json_extract(raw_json, '$.fields.candidate_id')) IN %s

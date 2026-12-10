@@ -186,3 +186,18 @@ func TestParseFundingArticle(t *testing.T) {
 		})
 	}
 }
+
+func TestMatchesSearchQuery(t *testing.T) {
+	if !matchesSearchQuery("", "Marketing Copywriter", "Content writing") {
+		t.Fatalf("empty query should match everything")
+	}
+	if !matchesSearchQuery("Senior DevOps Engineer", "Platform DevOps Specialist", "Azure and Linux") {
+		t.Fatalf("expected devops query to match devops title")
+	}
+	if matchesSearchQuery("Senior DevOps Engineer", "Marketing Copywriter", "Social media campaigns") {
+		t.Fatalf("expected devops query to reject marketing copywriter")
+	}
+	if !matchesSearchQuery("AI Architect", "Solutions Engineer", "Build LLM and AI pipelines") {
+		t.Fatalf("expected AI query to match description token")
+	}
+}

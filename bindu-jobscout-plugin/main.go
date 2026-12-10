@@ -26,6 +26,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -324,11 +325,11 @@ func (p *JobScoutPlugin) runSweep(ctx context.Context, cid, sourcesCSV, slugsCSV
 		var items []map[string]any
 		switch strings.ToLower(src) {
 		case "himalayas":
-			items = p.fetchHimalayas(ctx, cid, maxPer)
+			items = p.fetchHimalayas(ctx, cid, searchQuery, maxPer)
 		case "remotive":
-			items = p.fetchRemotive(ctx, cid, maxPer)
+			items = p.fetchRemotive(ctx, cid, searchQuery, maxPer)
 		case "arbeitnow":
-			items = p.fetchArbeitnow(ctx, cid, maxPer)
+			items = p.fetchArbeitnow(ctx, cid, searchQuery, maxPer)
 		case "hn_algolia":
 			items = p.fetchHNAlgolia(ctx, cid, maxPer)
 		case "hiringcafe_mcp":
@@ -379,7 +380,37 @@ func (p *JobScoutPlugin) getJSON(ctx context.Context, url string, dst any) error
 	return json.NewDecoder(resp.Body).Decode(dst)
 }
 
-func (p *JobScoutPlugin) fetchHimalayas(ctx context.Context, cid string, limit int) []map[string]any {
+func matchesSearchQuery(query, title, desc string) bool {
+	q := strings.TrimSpace(strings.ToLower(query))
+	if q == "" {
+		return true
+	}
+	stop := map[string]bool{
+		"and": true, "or": true, "the": true, "for": true, "of": true, "in": true, "at": true, "to": true,
+		"de": true, "la": true, "el": true, "en": true, "y": true, "senior": true, "sr": true, "lead": true, "head": true,
+	}
+	hay := strings.ToLower(title + " " + desc)
+	tokens := strings.FieldsFunc(q, func(r rune) bool {
+		return !((r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '+' || r == '#')
+	})
+	var meaningful []string
+	for _, tok := range tokens {
+		if len(tok) >= 2 && !stop[tok] {
+			meaningful = append(meaningful, tok)
+		}
+	}
+	if len(meaningful) == 0 {
+		return true
+	}
+	for _, tok := range meaningful {
+		if strings.Contains(hay, tok) {
+			return true
+		}
+	}
+	return false
+}
+
+func (p *JobScoutPlugin) fetchHimalayas(ctx context.Context, cid, searchQuery string, limit int) []map[string]any {
 	var body struct {
 		Jobs []struct {
 			GUID                 string   `json:"guid"`
@@ -394,14 +425,25 @@ func (p *JobScoutPlugin) fetchHimalayas(ctx context.Context, cid string, limit i
 			Currency             string   `json:"currency"`
 		} `json:"jobs"`
 	}
-	url := fmt.Sprintf("https://himalayas.app/jobs/api?limit=%d", limit)
-	if err := p.getJSON(ctx, url, &body); err != nil {
+	fetchLimit := limit
+	if strings.TrimSpace(searchQuery) != "" {
+		fetchLimit = limit * 4
+		if fetchLimit > 60 {
+			fetchLimit = 60
+		}
+	}
+	u := fmt.Sprintf("https://himalayas.app/jobs/api?limit=%d", fetchLimit)
+	if err := p.getJSON(ctx, u, &body); err != nil {
 		return nil
 	}
 	var out []map[string]any
-	for i, j := range body.Jobs {
-		if i >= limit {
+	for _, j := range body.Jobs {
+		if len(out) >= limit {
 			break
+		}
+		desc := cleanHTML(j.Excerpt, 1400)
+		if !matchesSearchQuery(searchQuery, j.Title, desc) {
+			continue
 		}
 		loc := "Worldwide (100% remote)"
 		if len(j.LocationRestrictions) > 0 {
@@ -419,12 +461,12 @@ func (p *JobScoutPlugin) fetchHimalayas(ctx context.Context, cid string, limit i
 		if link == "" {
 			link = j.GUID
 		}
-		out = append(out, makeRawJob(cid, "himalayas-"+sanitizeSlug(j.GUID), "Himalayas", j.CompanyName, j.Title, loc, "GLOBAL", "remote", link, time.Now().UTC().Format("2006-01-02"), sal, j.EmploymentType, cleanHTML(j.Excerpt, 1400), 0, 0))
+		out = append(out, makeRawJob(cid, "himalayas-"+sanitizeSlug(j.GUID), "Himalayas", j.CompanyName, j.Title, loc, "GLOBAL", "remote", link, time.Now().UTC().Format("2006-01-02"), sal, j.EmploymentType, desc, 0, 0))
 	}
 	return out
 }
 
-func (p *JobScoutPlugin) fetchRemotive(ctx context.Context, cid string, limit int) []map[string]any {
+func (p *JobScoutPlugin) fetchRemotive(ctx context.Context, cid, searchQuery string, limit int) []map[string]any {
 	var body struct {
 		Jobs []struct {
 			ID                        int64  `json:"id"`
@@ -438,14 +480,22 @@ func (p *JobScoutPlugin) fetchRemotive(ctx context.Context, cid string, limit in
 			Description               string `json:"description"`
 		} `json:"jobs"`
 	}
-	url := fmt.Sprintf("https://remotive.com/api/remote-jobs?category=software-dev&limit=%d", limit)
-	if err := p.getJSON(ctx, url, &body); err != nil {
+	q := strings.TrimSpace(searchQuery)
+	u := fmt.Sprintf("https://remotive.com/api/remote-jobs?category=software-dev&limit=%d", limit)
+	if q != "" {
+		u = fmt.Sprintf("https://remotive.com/api/remote-jobs?search=%s&limit=%d", url.QueryEscape(q), limit)
+	}
+	if err := p.getJSON(ctx, u, &body); err != nil {
 		return nil
 	}
 	var out []map[string]any
-	for i, j := range body.Jobs {
-		if i >= limit {
+	for _, j := range body.Jobs {
+		if len(out) >= limit {
 			break
+		}
+		desc := cleanHTML(j.Description, 1400)
+		if !matchesSearchQuery(q, j.Title, desc) {
+			continue
 		}
 		loc := strings.TrimSpace(j.CandidateRequiredLocation)
 		if loc == "" {
@@ -455,12 +505,12 @@ func (p *JobScoutPlugin) fetchRemotive(ctx context.Context, cid string, limit in
 		if sal == "" {
 			sal = "Not listed"
 		}
-		out = append(out, makeRawJob(cid, fmt.Sprintf("remotive-%d", j.ID), "Remotive", j.CompanyName, j.Title, loc+" (100% remote)", "GLOBAL", "remote", j.URL, j.PublicationDate, sal, j.Category, cleanHTML(j.Description, 1400), 0, 0))
+		out = append(out, makeRawJob(cid, fmt.Sprintf("remotive-%d", j.ID), "Remotive", j.CompanyName, j.Title, loc+" (100% remote)", "GLOBAL", "remote", j.URL, j.PublicationDate, sal, j.Category, desc, 0, 0))
 	}
 	return out
 }
 
-func (p *JobScoutPlugin) fetchArbeitnow(ctx context.Context, cid string, limit int) []map[string]any {
+func (p *JobScoutPlugin) fetchArbeitnow(ctx context.Context, cid, searchQuery string, limit int) []map[string]any {
 	var body struct {
 		Data []struct {
 			Slug        string `json:"slug"`
@@ -476,9 +526,13 @@ func (p *JobScoutPlugin) fetchArbeitnow(ctx context.Context, cid string, limit i
 		return nil
 	}
 	var out []map[string]any
-	for i, j := range body.Data {
-		if i >= limit {
+	for _, j := range body.Data {
+		if len(out) >= limit {
 			break
+		}
+		desc := cleanHTML(j.Description, 1400)
+		if !matchesSearchQuery(searchQuery, j.Title, desc) {
+			continue
 		}
 		loc := j.Location
 		wm := "unknown"
@@ -486,7 +540,7 @@ func (p *JobScoutPlugin) fetchArbeitnow(ctx context.Context, cid string, limit i
 			loc += " (100% remote)"
 			wm = "remote"
 		}
-		out = append(out, makeRawJob(cid, "arbeitnow-"+j.Slug, "Arbeitnow", j.CompanyName, j.Title, loc, "EU", wm, j.URL, time.Now().UTC().Format("2006-01-02"), "Not listed", "europe,ats", cleanHTML(j.Description, 1400), 0, 0))
+		out = append(out, makeRawJob(cid, "arbeitnow-"+j.Slug, "Arbeitnow", j.CompanyName, j.Title, loc, "EU", wm, j.URL, time.Now().UTC().Format("2006-01-02"), "Not listed", "europe,ats", desc, 0, 0))
 	}
 	return out
 }
