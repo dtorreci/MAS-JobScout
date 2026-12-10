@@ -9,7 +9,7 @@
         "id": "jobscout-opportunities-feed",
         "name": "\u2b50 MAS-JobScout \u2014 Ranked Verified Job Opportunities",
         "query": {
-          "sql": "SELECT \"$when\" AS scored_at, json_extract(raw_json, '$.fields.company') AS company, json_extract(raw_json, '$.fields.title') AS title, CAST(json_extract(raw_json, '$.fields.final_score') AS REAL) AS final_score, json_extract(raw_json, '$.fields.fit_tier') AS fit_tier, json_extract(raw_json, '$.fields.work_model_truth') AS work_model, json_extract(raw_json, '$.fields.seniority_level') AS seniority, json_extract(raw_json, '$.fields.taxonomy_tags') AS tags, json_extract(raw_json, '$.fields.salary_text') AS salary, json_extract(raw_json, '$.fields.source') AS source, json_extract(raw_json, '$.fields.url') AS url, json_extract(raw_json, '$.fields.fit_summary') AS fit_summary FROM v_messages WHERE \"$type\" = 'ScoredJobOpportunity' AND COALESCE(CAST(json_extract(raw_json, '$.fields.is_disqualified') AS INTEGER), 0) = 0 ORDER BY final_score DESC, \"$when\" DESC LIMIT 100"
+          "sql": "SELECT \"$when\" AS scored_at, json_extract(raw_json, '$.fields.company') AS company, json_extract(raw_json, '$.fields.title') AS title, CAST(json_extract(raw_json, '$.fields.final_score') AS REAL) AS final_score, json_extract(raw_json, '$.fields.fit_tier') AS fit_tier, COALESCE(CAST(json_extract(raw_json, '$.fields.recently_funded') AS INTEGER), 0) AS recently_funded, json_extract(raw_json, '$.fields.work_model_truth') AS work_model, json_extract(raw_json, '$.fields.seniority_level') AS seniority, json_extract(raw_json, '$.fields.taxonomy_tags') AS tags, json_extract(raw_json, '$.fields.salary_text') AS salary, COALESCE(json_extract(raw_json, '$.fields.missing_keywords_csv'), '') AS missing_keywords, json_extract(raw_json, '$.fields.source') AS source, json_extract(raw_json, '$.fields.url') AS url, json_extract(raw_json, '$.fields.fit_summary') AS fit_summary FROM v_messages WHERE \"$type\" = 'ScoredJobOpportunity' AND COALESCE(CAST(json_extract(raw_json, '$.fields.is_disqualified') AS INTEGER), 0) = 0 ORDER BY final_score DESC, \"$when\" DESC LIMIT 100"
         },
         "labels": {
           "scored_at": "Scored At",
@@ -17,10 +17,12 @@
           "title": "Role Title",
           "final_score": "Match Score (0-100)",
           "fit_tier": "Fit Tier",
+          "recently_funded": "Funded (90d)",
           "work_model": "Verified Work Model",
           "seniority": "Level",
           "tags": "Field Tags",
           "salary": "Salary",
+          "missing_keywords": "Missing ATS Keywords",
           "source": "Source",
           "url": "Direct Link",
           "fit_summary": "Fit Verdict"
@@ -100,7 +102,7 @@
         "id": "jobscout-application-tracker",
         "name": "\ud83d\udccb MAS-JobScout \u2014 60-Day Application Pipeline Tracker",
         "query": {
-          "sql": "WITH latest_apps AS (SELECT json_extract(raw_json, '$.fields.company_name') AS company_name, json_extract(raw_json, '$.fields.company_key') AS company_key, json_extract(raw_json, '$.fields.role_title') AS role_title, json_extract(raw_json, '$.fields.status') AS status, json_extract(raw_json, '$.fields.source_portal') AS source_portal, json_extract(raw_json, '$.fields.date_applied') AS date_applied, json_extract(raw_json, '$.fields.last_update_date') AS last_update_date, json_extract(raw_json, '$.fields.reason') AS reason, ROW_NUMBER() OVER (PARTITION BY json_extract(raw_json, '$.fields.company_key') ORDER BY datetime(\"$when\") DESC) AS rn FROM v_messages WHERE \"$type\" = 'ApplicationRecord' AND json_extract(raw_json, '$.fields.status') != 'ignore') SELECT company_name, role_title, status, source_portal, date_applied, last_update_date, reason FROM latest_apps WHERE rn = 1 ORDER BY last_update_date DESC LIMIT 100"
+          "sql": "WITH latest_apps AS (SELECT json_extract(raw_json, '$.fields.candidate_id') AS candidate_id, json_extract(raw_json, '$.fields.company_name') AS company_name, json_extract(raw_json, '$.fields.company_key') AS company_key, json_extract(raw_json, '$.fields.role_title') AS role_title, json_extract(raw_json, '$.fields.status') AS status, json_extract(raw_json, '$.fields.source_portal') AS source_portal, json_extract(raw_json, '$.fields.date_applied') AS date_applied, json_extract(raw_json, '$.fields.last_update_date') AS last_update_date, json_extract(raw_json, '$.fields.reason') AS reason, ROW_NUMBER() OVER (PARTITION BY LOWER(json_extract(raw_json, '$.fields.candidate_id')), LOWER(json_extract(raw_json, '$.fields.company_key')) ORDER BY datetime(\"$when\") DESC) AS rn FROM v_messages WHERE \"$type\" = 'ApplicationRecord' AND json_extract(raw_json, '$.fields.status') != 'ignore') SELECT company_name, role_title, status, source_portal, date_applied, last_update_date, reason FROM latest_apps WHERE rn = 1 ORDER BY last_update_date DESC LIMIT 100"
         },
         "labels": {
           "company_name": "Company",
@@ -208,6 +210,103 @@
           "x": "longitude",
           "y": [
             "latitude"
+          ]
+        }
+      }
+    },
+    {
+      "$type": "DashboardDefinition",
+      "$group": "dashboard",
+      "$producer": "jobscout-funding-signals",
+      "$id": "jobscout-funding-signals",
+      "fields": {
+        "id": "jobscout-funding-signals",
+        "name": "\ud83d\ude80 MAS-JobScout \u2014 Startup Funding Signals & ATS Slug Leads",
+        "query": {
+          "sql": "SELECT \"$when\" AS ingested_at, json_extract(raw_json, '$.fields.company') AS company, json_extract(raw_json, '$.fields.round_type') AS round_type, json_extract(raw_json, '$.fields.amount_text') AS amount, json_extract(raw_json, '$.fields.source') AS source, json_extract(raw_json, '$.fields.ats_hint_slug') AS ats_slug_hint, json_extract(raw_json, '$.fields.article_title') AS headline, json_extract(raw_json, '$.fields.article_url') AS article_url FROM v_messages WHERE \"$type\" = 'CompanyFundingSignal' ORDER BY \"$when\" DESC LIMIT 100"
+        },
+        "labels": {
+          "ingested_at": "Detected At",
+          "company": "Company",
+          "round_type": "Round",
+          "amount": "Amount",
+          "source": "Open Feed",
+          "ats_slug_hint": "ATS Slug Hint",
+          "headline": "Announcement",
+          "article_url": "Source Link"
+        },
+        "view": {
+          "type": "table",
+          "title": "Proactive Hiring-Intent Funding Rounds (Open RSS, Zero Enterprise API)",
+          "chart_type": "table",
+          "x": "ingested_at",
+          "y": [
+            "round_type",
+            "amount"
+          ]
+        }
+      }
+    },
+    {
+      "$type": "DashboardDefinition",
+      "$group": "dashboard",
+      "$producer": "jobscout-cv-tailoring-queue",
+      "$id": "jobscout-cv-tailoring-queue",
+      "fields": {
+        "id": "jobscout-cv-tailoring-queue",
+        "name": "\ud83d\udcdd MAS-JobScout \u2014 Shortlisted CV Tailoring Advisor",
+        "query": {
+          "sql": "SELECT \"$when\" AS generated_at, json_extract(raw_json, '$.fields.company') AS company, json_extract(raw_json, '$.fields.title') AS role_title, json_extract(raw_json, '$.fields.ats_keywords_to_add_csv') AS ats_keywords, json_extract(raw_json, '$.fields.summary_headline') AS headline, json_extract(raw_json, '$.fields.bullet_rewrites') AS bullet_rewrites, json_extract(raw_json, '$.fields.gap_mitigation_plan') AS gap_plan, json_extract(raw_json, '$.fields.cover_note_hook') AS cover_hook FROM v_messages WHERE \"$type\" = 'TailoredCVSuggestions' ORDER BY \"$when\" DESC LIMIT 50"
+        },
+        "labels": {
+          "generated_at": "Generated At",
+          "company": "Company",
+          "role_title": "Role",
+          "ats_keywords": "ATS Keywords to Emphasize",
+          "headline": "Tailored Headline",
+          "bullet_rewrites": "Bullet Adjustments",
+          "gap_plan": "Gap Mitigation",
+          "cover_hook": "Cover Note Hook"
+        },
+        "view": {
+          "type": "table",
+          "title": "Reactive CV Tailoring Plans Triggered by Shortlisted Triage",
+          "chart_type": "table",
+          "x": "generated_at",
+          "y": [
+            "company"
+          ]
+        }
+      }
+    },
+    {
+      "$type": "DashboardDefinition",
+      "$group": "dashboard",
+      "$producer": "jobscout-interview-prep-hub",
+      "$id": "jobscout-interview-prep-hub",
+      "fields": {
+        "id": "jobscout-interview-prep-hub",
+        "name": "\ud83c\udf93 MAS-JobScout \u2014 Active Interview Prep & Salary Strategy",
+        "query": {
+          "sql": "SELECT \"$when\" AS prepared_at, json_extract(raw_json, '$.fields.company_name') AS company, json_extract(raw_json, '$.fields.role_title') AS role_title, json_extract(raw_json, '$.fields.technical_questions') AS technical_questions, json_extract(raw_json, '$.fields.behavioral_questions') AS behavioral_questions, json_extract(raw_json, '$.fields.gap_defense_strategy') AS gap_defense, json_extract(raw_json, '$.fields.salary_negotiation_strategy') AS salary_strategy, json_extract(raw_json, '$.fields.company_research_notes') AS company_notes FROM v_messages WHERE \"$type\" = 'InterviewPrepBrief' ORDER BY \"$when\" DESC LIMIT 50"
+        },
+        "labels": {
+          "prepared_at": "Prepared At",
+          "company": "Company",
+          "role_title": "Role",
+          "technical_questions": "Technical Questions",
+          "behavioral_questions": "Behavioral Questions",
+          "gap_defense": "Gap Defense",
+          "salary_strategy": "Salary Negotiation Strategy",
+          "company_notes": "Company & Funding Research"
+        },
+        "view": {
+          "type": "table",
+          "title": "Automated Interview Prep & Data-Backed Compensation Dossiers (in_process)",
+          "chart_type": "table",
+          "x": "prepared_at",
+          "y": [
+            "company"
           ]
         }
       }

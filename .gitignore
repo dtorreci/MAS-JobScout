@@ -1,6 +1,7 @@
-# Compiled Go binaries & certified plugin tarballs
+# Compiled Go binaries, certified plugin tarballs & local certification reports
 **/bin/
 *.tar.gz
+**/certify-report.json
 
 # Personal candidate CVs, secrets & local exports
 cv/
@@ -10,3 +11,5 @@ solution.bundle.json
 .env
 credentials.json
 token.json
+tools/owners.json
+tools/dist/

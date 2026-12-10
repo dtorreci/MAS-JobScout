@@ -62,7 +62,7 @@ echo "  • 0b. Validating Level 2 CEL Reactors (poc_cel_reactor_config.json)...
   --file "${SCRIPT_DIR}/poc_cel_reactor_config.json" \
   --message-types "${SCRIPT_DIR}/poc_message_types.json"
 
-echo "  • 0c. Running in-process CEL dry-runs (Relevance Gate, Scoring Fusion, Alert, Triage, Follow-Up, Geo-Locagram)..."
+echo "  • 0c. Running in-process CEL dry-runs (Relevance Gate, Scoring Fusion + Funding Boost + Salary Comps, Alert, Triage, Follow-Up, Geo-Locagram, Shortlist CV Tailor Gate, Interview Prep Gate)..."
 "${STUDIO_BIN}" cel-reactor dry-run \
   --file "${SCRIPT_DIR}/poc_cel_reactor_config.json" \
   --message-types "${SCRIPT_DIR}/poc_message_types.json" \
@@ -75,7 +75,8 @@ echo "  • 0c. Running in-process CEL dry-runs (Relevance Gate, Scoring Fusion,
   --file "${SCRIPT_DIR}/poc_cel_reactor_config.json" \
   --message-types "${SCRIPT_DIR}/poc_message_types.json" \
   --reactor-id jobscout-scoring-fusion \
-  --payload '{"job_id":"himalayas-demo-001","candidate_id":"cand-01","source":"Himalayas","company":"Linear","company_key":"linear","title":"Senior Backend Python Engineer","location":"Europe (100% remote)","url":"https://jobs.ashbyhq.com/linear/demo-001","date_posted":"2026-12-08","salary_text":"EUR 85000-105000","taxonomy_tags":"Backend,Tech","seniority_level":"Senior","heuristic_score":92.0,"work_model_truth":"remote_eligible","is_freelance":false,"allow_freelance":false,"language_ok":true,"ai_fit_score":88.0,"ai_verdict":"100% EU remote permanent role matching core Python and distributed systems stack.","candidate_email":"alex@jobscout.local","alert_threshold":75.0,"latitude":52.52,"longitude":13.405}' \
+  --payload '{"job_id":"himalayas-demo-001","candidate_id":"cand-01","source":"HiringCafe MCP","company":"Linear","company_key":"linear","title":"Senior Backend Python Engineer","location":"Europe (100% remote)","url":"https://jobs.ashbyhq.com/linear/demo-001","date_posted":"2026-12-08","salary_text":"EUR 85000-105000","taxonomy_tags":"Backend,Tech","seniority_level":"Senior","heuristic_score":92.0,"work_model_truth":"remote_eligible","is_freelance":false,"allow_freelance":false,"language_ok":true,"ai_fit_score":88.0,"ai_verdict":"100% EU remote permanent role matching core Python and distributed systems stack.","missing_keywords_csv":"graphql,terraform","ats_gap_notes":"Strong Python/Kubernetes alignment; highlight IaC exposure.","candidate_email":"alex@jobscout.local","alert_threshold":75.0,"latitude":52.52,"longitude":13.405}' \
+  --db-rows '[{"row_kind":"funding","company_key":"linear","round_type":"Series B","amount_text":"$35M","funding_source":"TechCrunch Venture","announced_at":"2026-12-01","seniority_level":"","comp_count":0,"sample_salaries":""},{"row_kind":"salary","company_key":"","round_type":"","amount_text":"","funding_source":"","announced_at":"","seniority_level":"Senior","comp_count":8,"sample_salaries":"EUR 85000-105000, $150,000-$190,000"}]' \
   --json >/dev/null
 
 "${STUDIO_BIN}" cel-reactor dry-run \
@@ -96,16 +97,32 @@ echo "  • 0c. Running in-process CEL dry-runs (Relevance Gate, Scoring Fusion,
   --file "${SCRIPT_DIR}/poc_cel_reactor_config.json" \
   --message-types "${SCRIPT_DIR}/poc_message_types.json" \
   --reactor-id jobscout-followup-notifier \
-  --head '{"$producer":"linear"}' \
-  --payload '{"action":"jobscout_application_followup","actual_time":"2026-12-15T09:00:00Z","custom_payload":"{\"company_key\":\"linear\"}"}' \
-  --db-rows '[{"company_key":"linear","company_name":"Linear","role_title":"Senior Backend Python Engineer","status":"applied_pending"}]' \
+  --head '{"$producer":"cand-01:linear"}' \
+  --payload '{"action":"jobscout_application_followup","actual_time":"2026-12-15T09:00:00Z","custom_payload":"{\"candidate_id\":\"cand-01\",\"company_key\":\"linear\"}"}' \
+  --db-rows '[{"app_key":"cand-01:linear","candidate_id":"cand-01","company_key":"linear","company_name":"Linear","role_title":"Senior Backend Python Engineer","status":"applied_pending"}]' \
   --json >/dev/null
 
 "${STUDIO_BIN}" cel-reactor dry-run \
   --file "${SCRIPT_DIR}/poc_cel_reactor_config.json" \
   --message-types "${SCRIPT_DIR}/poc_message_types.json" \
   --reactor-id jobscout-geolocagram-projector \
-  --payload '{"job_id":"himalayas-demo-001","candidate_id":"cand-01","source":"GermanTechJobs","company":"Linear","company_key":"linear","title":"Senior Backend Python Engineer","location":"Berlin, Germany (100% remote)","url":"https://jobs.ashbyhq.com/linear/demo-001","taxonomy_tags":"Backend,Tech","seniority_level":"Senior","work_model_truth":"remote_eligible","heuristic_score":92.0,"ai_fit_score":88.0,"final_score":89.4,"fit_tier":"top_match","needs_manual_check":false,"is_disqualified":false,"fit_summary":"Strong EU remote match.","latitude":52.52,"longitude":13.405}' \
+  --payload '{"job_id":"himalayas-demo-001","candidate_id":"cand-01","source":"GermanTechJobs","company":"Linear","company_key":"linear","title":"Senior Backend Python Engineer","location":"Berlin, Germany (100% remote)","url":"https://jobs.ashbyhq.com/linear/demo-001","taxonomy_tags":"Backend,Tech","seniority_level":"Senior","work_model_truth":"remote_eligible","heuristic_score":92.0,"ai_fit_score":88.0,"final_score":94.4,"fit_tier":"top_match","needs_manual_check":false,"is_disqualified":false,"fit_summary":"[RECENTLY FUNDED +5] Strong EU remote match.","latitude":52.52,"longitude":13.405}' \
+  --json >/dev/null
+
+"${STUDIO_BIN}" cel-reactor dry-run \
+  --file "${SCRIPT_DIR}/poc_cel_reactor_config.json" \
+  --message-types "${SCRIPT_DIR}/poc_message_types.json" \
+  --reactor-id jobscout-shortlist-prep-gate \
+  --payload '{"disposition_id":"disp-002","candidate_id":"cand-01","job_id":"himalayas-demo-001","url":"https://jobs.ashbyhq.com/linear/demo-001","company":"Linear","company_key":"linear","title":"Senior Backend Python Engineer","action":"shortlisted","notes":"Top priority EU remote match."}' \
+  --db-rows '[{"row_kind":"profile","candidate_id":"cand-01","job_id":"","full_name":"Alex Rivera","primary_category":"Backend","tier1_roles_csv":"Senior Backend Engineer,Staff Python Engineer","core_skills_csv":"python,fastapi,postgresql,docker,kubernetes","bonus_skills_csv":"kafka,llm","cv_summary":"7+ years backend engineer building distributed Python/Go platforms.","salary_text":"","missing_keywords_csv":"","ats_gap_notes":"","funding_signal_summary":"","fit_summary":"","job_description":""},{"row_kind":"scored","candidate_id":"cand-01","job_id":"himalayas-demo-001","full_name":"","primary_category":"","tier1_roles_csv":"","core_skills_csv":"","bonus_skills_csv":"","cv_summary":"","salary_text":"EUR 85000-105000","missing_keywords_csv":"graphql,terraform","ats_gap_notes":"Highlight IaC experience.","funding_signal_summary":"Series B ($35M via TechCrunch Venture, 2026-12-01)","fit_summary":"Strong EU remote match.","job_description":""},{"row_kind":"raw","candidate_id":"cand-01","job_id":"himalayas-demo-001","full_name":"","primary_category":"","tier1_roles_csv":"","core_skills_csv":"","bonus_skills_csv":"","cv_summary":"","salary_text":"","missing_keywords_csv":"","ats_gap_notes":"","funding_signal_summary":"","fit_summary":"","job_description":"Build distributed Python, GraphQL, PostgreSQL, and Terraform-managed Kubernetes services."}]' \
+  --json >/dev/null
+
+"${STUDIO_BIN}" cel-reactor dry-run \
+  --file "${SCRIPT_DIR}/poc_cel_reactor_config.json" \
+  --message-types "${SCRIPT_DIR}/poc_message_types.json" \
+  --reactor-id jobscout-interview-prep-gate \
+  --payload '{"candidate_id":"cand-01","company_name":"Linear","company_key":"linear","role_title":"Senior Backend Python Engineer","status":"in_process","source_portal":"Gmail AI Sync","date_applied":"2026-12-08","last_update_date":"2026-12-10","follow_up_days":3,"reason":"Invited to technical architecture round."}' \
+  --db-rows '[{"row_kind":"profile","candidate_id":"cand-01","company_key":"","full_name":"Alex Rivera","primary_category":"Backend","core_skills_csv":"python,fastapi,postgresql,docker,kubernetes","min_salary":90000,"currency":"EUR","cv_summary":"7+ years backend engineer building distributed systems.","salary_text":"","missing_keywords_csv":"","fit_summary":"","market_salary_context":"","funding_context":""},{"row_kind":"scored","candidate_id":"cand-01","company_key":"linear","full_name":"","primary_category":"","core_skills_csv":"","min_salary":0,"currency":"","cv_summary":"","salary_text":"EUR 85000-105000","missing_keywords_csv":"graphql,terraform","fit_summary":"[RECENTLY FUNDED +5] Strong EU remote match.","market_salary_context":"Senior peer comps (8 postings): EUR 85000-105000, $150,000-$190,000","funding_context":""},{"row_kind":"funding","candidate_id":"","company_key":"linear","full_name":"","primary_category":"","core_skills_csv":"","min_salary":0,"currency":"","cv_summary":"","salary_text":"","missing_keywords_csv":"","fit_summary":"","market_salary_context":"","funding_context":"Series B ($35M via TechCrunch Venture, 2026-12-01)"}]' \
   --json >/dev/null
 
 echo "  • 0d. Validating Level 2 REST Reactors (poc_rest_reactor_config.json — 17 sources)..."
@@ -137,7 +154,7 @@ echo "  • 0e. Validating Level 2 Semantic AI Reactors (poc_semantic_reactor_co
   --file "${SCRIPT_DIR}/poc_semantic_reactor_config.json" \
   --config "${SCRIPT_DIR}/poc_message_types.json"
 
-echo "  • 0f. Validating Level 2 Dashboards (poc_dashboards.json — 7 views)..."
+echo "  • 0f. Validating Level 2 Dashboards (poc_dashboards.json — 10 views)..."
 "${STUDIO_BIN}" dashboard validate \
   --file "${SCRIPT_DIR}/poc_dashboards.json"
 
@@ -164,25 +181,46 @@ if [[ -z "${AUTH}" ]]; then
   exit 1
 fi
 
+wait_bindu_ready() {
+  sleep 4
+  for _ in $(seq 1 30); do
+    if (exec 3<>/dev/tcp/127.0.0.1/9444) 2>/dev/null; then
+      exec 3>&-
+      return 0
+    fi
+    sleep 0.5
+  done
+}
+
 # =================================================================
 # STEP 1-3: NON-DESTRUCTIVE MERGE ROLLOUT
 # =================================================================
 echo "[Step 1] Merging Level 0 Message Types..."
 "${STUDIO_BIN}" message-types merge --in-path "${SCRIPT_DIR}/poc_message_types.json" --all --yes "${AUTH_FLAGS[@]}"
+wait_bindu_ready
 
 echo "[Step 2] Merging CEL, REST, Semantic AI Reactors, Dashboards & BPR Plugin..."
+if ! "${STUDIO_BIN}" secrets list 2>/dev/null | awk '{print $1}' | grep -qx "OLLAMA_LOCAL_KEY"; then
+  echo "  • Provisioning OLLAMA_LOCAL_KEY in Bindu encrypted secrets vault..."
+  "${STUDIO_BIN}" secrets set OLLAMA_LOCAL_KEY ollama-local --yes
+fi
 "${STUDIO_BIN}" cel-reactor merge --file "${SCRIPT_DIR}/poc_cel_reactor_config.json" --yes "${AUTH_FLAGS[@]}"
+wait_bindu_ready
 "${STUDIO_BIN}" rest-reactor merge --file "${SCRIPT_DIR}/poc_rest_reactor_config.json" --yes "${AUTH_FLAGS[@]}"
+wait_bindu_ready
 "${STUDIO_BIN}" semantic-ai-reactor merge --file "${SCRIPT_DIR}/poc_semantic_reactor_config.json" --all --yes "${AUTH_FLAGS[@]}"
+wait_bindu_ready
 "${STUDIO_BIN}" dashboard merge --file "${SCRIPT_DIR}/poc_dashboards.json" --yes "${AUTH_FLAGS[@]}"
-"${STUDIO_BIN}" plugin certify --source "${SCRIPT_DIR}/bindu-jobscout-plugin" --out "${SCRIPT_DIR}/bindu-jobscout-plugin-1.0.0.tar.gz"
-"${STUDIO_BIN}" plugin apply --bundle "${SCRIPT_DIR}/bindu-jobscout-plugin-1.0.0.tar.gz" --target root "${AUTH_FLAGS[@]}"
+wait_bindu_ready
+"${STUDIO_BIN}" plugin certify --source "${SCRIPT_DIR}/bindu-jobscout-plugin" --out "${SCRIPT_DIR}/bindu-jobscout-plugin-1.1.0.tar.gz"
+"${STUDIO_BIN}" plugin apply --bundle "${SCRIPT_DIR}/bindu-jobscout-plugin-1.1.0.tar.gz" --target root "${AUTH_FLAGS[@]}"
+wait_bindu_ready
 
 echo "[Step 3] Registering solution manifest & exporting sealed bundle..."
-"${STUDIO_BIN}" solution register "${SCRIPT_DIR}/solution.json" --yes "${AUTH_FLAGS[@]}"
+"${STUDIO_BIN}" solution register --file "${SCRIPT_DIR}/solution.json" --yes "${AUTH_FLAGS[@]}"
 "${STUDIO_BIN}" solution export --file "${SCRIPT_DIR}/solution.json" --out "${SCRIPT_DIR}/solution.bundle.json" "${AUTH_FLAGS[@]}"
 "${STUDIO_BIN}" solution validate --file "${SCRIPT_DIR}/solution.bundle.json" --strict
 
 echo "================================================================="
-echo "DEPLOYMENT COMPLETED: jobscout-career-intelligence-mas v1.0.0"
+echo "DEPLOYMENT COMPLETED: jobscout-career-intelligence-mas v1.1.0"
 echo "================================================================="

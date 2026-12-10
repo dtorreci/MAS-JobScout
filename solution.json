@@ -3,12 +3,12 @@
   "$group": "solution",
   "$producer": "jobscout-career-intelligence-mas",
   "$user": "admin",
-  "$when": "2026-12-08T22:30:00Z",
+  "$when": "2026-12-10T10:55:00Z",
   "fields": {
     "solution_id": "jobscout-career-intelligence-mas",
     "name": "MAS-JobScout — Declarative Career Intelligence Multi-Agent System",
-    "version": "1.0.0",
-    "description": "Re-invention of JuanFranCrater/job-scout on Bindu Sovereign AI Fabric v0.52.520: Candidate Digital Twin, 17 live-verified keyless REST pollers (remote boards + corporate ATS APIs), Zero-AI CEL relevance & Zero-RAG tracker dedup gate, constrained Perceptual AI ground-term extractors, deterministic fusion scoring, automated application follow-up timers, Geo-Locagram spatial mapping, and 7 native Bindu Console dashboards.",
+    "version": "1.1.0",
+    "description": "Re-invention of JuanFranCrater/job-scout on Bindu Sovereign AI Fabric v0.52.520: Candidate Digital Twin, 17 live-verified keyless REST pollers + HiringCafe official keyless MCP + open funding-round RSS signals, Zero-AI CEL relevance & Zero-RAG dedup gate, constrained Perceptual AI ground-term extractors with ATS skill-gap detection, deterministic fusion scoring (+5 recently-funded boost & sovereign salary comps), reactive Phase 2 Post-Match Copilot (CV tailoring on shortlist & interview/negotiation prep on in_process), automated application follow-up timers, Geo-Locagram spatial mapping, and 10 native Bindu Console dashboards.",
     "status": "active",
     "artifacts": {
       "mesh_nodes": [
@@ -17,6 +17,8 @@
       "message_types": [
         "CandidateCVFileRequest@1.0.0",
         "JobSweepRequest@1.0.0",
+        "FundingSweepRequest@1.0.0",
+        "CompanyFundingSignal@1.0.0",
         "RawCVSubmission@1.0.0",
         "CVExtractedProfile@1.0.0",
         "CandidateProfile@1.0.0",
@@ -27,9 +29,13 @@
         "ScoredJobOpportunity@1.0.0",
         "JobMatchAlert@1.0.0",
         "JobDispositionEvent@1.0.0",
+        "CVTailoringRequest@1.0.0",
+        "TailoredCVSuggestions@1.0.0",
         "RawApplicationEmail@1.0.0",
         "EmailClassificationVerdict@1.0.0",
         "ApplicationRecord@1.0.0",
+        "InterviewPrepRequest@1.0.0",
+        "InterviewPrepBrief@1.0.0",
         "ApplicationFollowUpDue@1.0.0",
         "NodeGeoLocation@1.0.0",
         "SendEmailRequest@1.0.0",
@@ -46,7 +52,9 @@
         "jobscout-triage-to-application",
         "jobscout-followup-scheduler",
         "jobscout-followup-notifier",
-        "jobscout-geolocagram-projector"
+        "jobscout-geolocagram-projector",
+        "jobscout-shortlist-prep-gate",
+        "jobscout-interview-prep-gate"
       ],
       "rest_reactors": [
         "jobscout-rest-himalayas",
@@ -70,7 +78,9 @@
       "semantic_ai_reactors": [
         "jobscout-cv-profiler",
         "jobscout-semantic-reviewer",
-        "jobscout-email-classifier"
+        "jobscout-email-classifier",
+        "jobscout-cv-tailor",
+        "jobscout-interview-prep"
       ],
       "plugins": [
         "bindu-jobscout-plugin"
@@ -89,7 +99,10 @@
         "jobscout-application-tracker",
         "jobscout-followup-queue",
         "jobscout-triage-log",
-        "jobscout-geolocagram-map"
+        "jobscout-geolocagram-map",
+        "jobscout-funding-signals",
+        "jobscout-cv-tailoring-queue",
+        "jobscout-interview-prep-hub"
       ],
       "system_config_keys": []
     }

@@ -1,0 +1,10 @@
+{
+  "owners": [
+    {
+      "owner_id": "alice",
+      "display_name": "Alice",
+      "token_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "alias_candidate_ids": []
+    }
+  ]
+}

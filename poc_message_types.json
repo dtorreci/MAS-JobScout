@@ -141,13 +141,25 @@
           "name": "sources_csv",
           "type": "string",
           "required": true,
-          "description": "Comma-separated sources to sweep (himalayas,remotive,jobicy,arbeitnow,hn_algolia,germantechjobs,swissdevjobs,devitjobs_us,weworkremotely_rss,realworkfromanywhere_rss,greenhouse,ashby,lever,workable,smartrecruiters,rippling,teamtailor_rss)."
+          "description": "Comma-separated sources to sweep (himalayas,remotive,jobicy,arbeitnow,hn_algolia,hiringcafe_mcp,germantechjobs,swissdevjobs,devitjobs_us,weworkremotely_rss,realworkfromanywhere_rss,greenhouse,ashby,lever,workable,smartrecruiters,rippling,teamtailor_rss)."
         },
         {
           "name": "ats_slugs_csv",
           "type": "string",
           "required": false,
           "description": "Optional comma-separated company slugs for ATS/Teamtailor sweeps (e.g., stripe,linear,spotify)."
+        },
+        {
+          "name": "search_query",
+          "type": "string",
+          "required": false,
+          "description": "Optional role/keyword query for search-capable sources such as hiringcafe_mcp (e.g., 'backend engineer Go')."
+        },
+        {
+          "name": "location_filter",
+          "type": "string",
+          "required": false,
+          "description": "Optional location filter for search-capable sources such as hiringcafe_mcp (e.g., 'remote', 'Spain', 'Europe')."
         },
         {
           "name": "max_per_source",
@@ -161,10 +173,10 @@
     },
     {
       "name": "RawCVSubmission",
-      "description": "Plain-text CV extracted locally from a candidate's PDF/TXT/MD resume plus explicit job-search preferences. Triggers jobscout-cv-profiler to emit the CandidateProfile Digital Twin without storing binary PDFs in the ledger.",
+      "description": "Transient (persist: false) PII-scrubbed plain-text CV plus explicit job-search preferences. Never persisted to the SQLite ledger; wakes jobscout-cv-profiler in memory.",
       "emoji": "\ud83d\udcc4",
       "version": "1.0.0",
-      "persist": true,
+      "persist": false,
       "retentionMode": "count",
       "retentionValue": 5,
       "routing": [
@@ -274,10 +286,10 @@
     },
     {
       "name": "CVExtractedProfile",
-      "description": "Intermediate AI ground terms extracted from RawCVSubmission by jobscout-cv-profiler, before deterministic CEL normalization into the CandidateProfile Digital Twin.",
+      "description": "Transient (persist: false) structured profile ground terms before deterministic CEL normalization into the CandidateProfile Digital Twin.",
       "emoji": "\ud83e\udde0",
       "version": "1.0.0",
-      "persist": true,
+      "persist": false,
       "retentionMode": "count",
       "retentionValue": 10,
       "routing": [
@@ -940,6 +952,18 @@
           "description": "One-sentence semantic verdict highlighting work-model truth, stack alignment, and blockers."
         },
         {
+          "name": "missing_keywords_csv",
+          "type": "string",
+          "required": false,
+          "description": "Comma-separated required/preferred skills or keywords present in the job posting but missing from the candidate profile."
+        },
+        {
+          "name": "ats_gap_notes",
+          "type": "string",
+          "required": false,
+          "description": "Concise ATS and CV alignment note explaining key skill gaps or strengths."
+        },
+        {
           "name": "candidate_email",
           "type": "string",
           "required": false,
@@ -1105,6 +1129,44 @@
           "type": "string",
           "required": true,
           "description": "Auditable fit summary explaining score fusion and any disqualifier."
+        },
+        {
+          "name": "missing_keywords_csv",
+          "type": "string",
+          "required": false,
+          "description": "Comma-separated skill/keyword gaps carried forward from JobAISemanticVerdict."
+        },
+        {
+          "name": "ats_gap_notes",
+          "type": "string",
+          "required": false,
+          "description": "Concise ATS keyword alignment note carried forward from JobAISemanticVerdict."
+        },
+        {
+          "name": "recently_funded",
+          "type": "boolean",
+          "required": false,
+          "description": "True when a CompanyFundingSignal was recorded for company_key within the last 90 days."
+        },
+        {
+          "name": "funding_boost",
+          "type": "number",
+          "required": false,
+          "description": "Deterministic score boost (0-10) applied when recently_funded is true for eligible roles.",
+          "minimum": 0,
+          "maximum": 10
+        },
+        {
+          "name": "funding_signal_summary",
+          "type": "string",
+          "required": false,
+          "description": "Summary of recent company funding round (source, round type, amount, date) if matched."
+        },
+        {
+          "name": "market_salary_context",
+          "type": "string",
+          "required": false,
+          "description": "Sovereign Zero-RAG salary benchmark summary computed from recent ScoredJobOpportunity peers at the same seniority level."
         },
         {
           "name": "candidate_email",
@@ -1466,6 +1528,12 @@
           "description": "Unique follow-up reminder identifier."
         },
         {
+          "name": "candidate_id",
+          "type": "string",
+          "required": false,
+          "description": "Owner candidate identifier for strict multi-tenant portal isolation."
+        },
+        {
           "name": "company_key",
           "type": "string",
           "required": true,
@@ -1500,6 +1568,454 @@
           "type": "string",
           "required": true,
           "description": "Actionable follow-up recommendation."
+        }
+      ]
+    },
+    {
+      "name": "FundingSweepRequest",
+      "description": "Triggers bindu-jobscout-plugin to sweep public keyless startup funding RSS feeds (TechCrunch Venture, EU-Startups, Crunchbase News, Sifted) and emit CompanyFundingSignal@1.0.0 events.",
+      "emoji": "\ud83d\udcb8",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 50,
+      "routing": [
+        "local"
+      ],
+      "properties": [
+        {
+          "name": "feeds_csv",
+          "type": "string",
+          "required": true,
+          "description": "Comma-separated funding RSS sources (techcrunch_venture_rss,eu_startups_rss,crunchbase_news_rss,sifted_rss)."
+        },
+        {
+          "name": "max_per_feed",
+          "type": "integer",
+          "required": false,
+          "description": "Maximum funding signals emitted per feed (default 10, max 50).",
+          "minimum": 1,
+          "maximum": 50
+        }
+      ]
+    },
+    {
+      "name": "CompanyFundingSignal",
+      "description": "Proactive startup funding-round signal extracted from open keyless RSS feeds to detect imminent hiring intent and boost matching opportunities deterministically.",
+      "emoji": "\ud83d\ude80",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 50,
+      "routing": [
+        "local",
+        "parent"
+      ],
+      "properties": [
+        {
+          "name": "signal_id",
+          "type": "string",
+          "required": true,
+          "description": "Deterministic funding signal identifier."
+        },
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "Funded company display name."
+        },
+        {
+          "name": "company_key",
+          "type": "string",
+          "required": true,
+          "description": "Normalized lowercase alphanumeric company key matching RawJobPosting.company_key."
+        },
+        {
+          "name": "round_type",
+          "type": "string",
+          "required": true,
+          "description": "Normalized funding round stage.",
+          "enum": [
+            "Pre-Seed",
+            "Seed",
+            "Series A",
+            "Series B",
+            "Series C+",
+            "Venture",
+            "Debt/Grant",
+            "Unknown"
+          ]
+        },
+        {
+          "name": "amount_text",
+          "type": "string",
+          "required": true,
+          "description": "Human-readable funding amount (e.g., '$28M', 'EUR 35M', 'Undisclosed')."
+        },
+        {
+          "name": "amount_usd_est",
+          "type": "number",
+          "required": false,
+          "description": "Estimated normalized funding amount in USD (0 if undisclosed).",
+          "minimum": 0
+        },
+        {
+          "name": "announced_at",
+          "type": "string",
+          "required": true,
+          "description": "Publication date string from the announcement."
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "required": true,
+          "description": "Originating open funding feed (e.g., EU-Startups, TechCrunch Venture, Crunchbase News, Sifted)."
+        },
+        {
+          "name": "article_title",
+          "type": "string",
+          "required": true,
+          "description": "Headline of the funding announcement."
+        },
+        {
+          "name": "article_url",
+          "type": "string",
+          "required": true,
+          "description": "Canonical announcement URL."
+        },
+        {
+          "name": "ats_hint_slug",
+          "type": "string",
+          "required": false,
+          "description": "Suggested corporate ATS slug candidate for proactive Greenhouse/Ashby/Lever/Rippling monitoring."
+        }
+      ]
+    },
+    {
+      "name": "CVTailoringRequest",
+      "description": "Deterministically hydrated request emitted by CEL jobscout-shortlist-prep-gate when a candidate shortlists a job, supplying CV context, role details, and ATS keyword gaps to jobscout-cv-tailor.",
+      "emoji": "\u270d\ufe0f",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 50,
+      "routing": [
+        "local"
+      ],
+      "properties": [
+        {
+          "name": "tailoring_id",
+          "type": "string",
+          "required": true,
+          "description": "Unique CV tailoring request identifier."
+        },
+        {
+          "name": "candidate_id",
+          "type": "string",
+          "required": true,
+          "description": "Candidate Digital Twin identifier."
+        },
+        {
+          "name": "job_id",
+          "type": "string",
+          "required": true,
+          "description": "Shortlisted opportunity job_id."
+        },
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "Hiring company display name."
+        },
+        {
+          "name": "company_key",
+          "type": "string",
+          "required": true,
+          "description": "Normalized company key."
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Target role title."
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "description": "Direct job posting URL."
+        },
+        {
+          "name": "salary_text",
+          "type": "string",
+          "required": false,
+          "description": "Listed salary band if known."
+        },
+        {
+          "name": "missing_keywords_csv",
+          "type": "string",
+          "required": false,
+          "description": "Skill/keyword gaps identified during scoring."
+        },
+        {
+          "name": "ats_gap_notes",
+          "type": "string",
+          "required": false,
+          "description": "ATS alignment notes from scoring."
+        },
+        {
+          "name": "funding_signal_summary",
+          "type": "string",
+          "required": false,
+          "description": "Recent funding context for the hiring company if available."
+        },
+        {
+          "name": "candidate_context",
+          "type": "string",
+          "required": true,
+          "description": "Hydrated CandidateProfile summary, target roles, and skills."
+        },
+        {
+          "name": "job_description",
+          "type": "string",
+          "required": true,
+          "description": "Hydrated posting description or fit summary for tailoring."
+        }
+      ]
+    },
+    {
+      "name": "TailoredCVSuggestions",
+      "description": "Advisory CV tailoring plan emitted by jobscout-cv-tailor for a shortlisted opportunity (ATS keywords, headline adjustment, bullet rewrites, gap mitigation, and cover-note hook).",
+      "emoji": "\ud83d\udcdd",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 50,
+      "routing": [
+        "local",
+        "parent"
+      ],
+      "properties": [
+        {
+          "name": "tailoring_id",
+          "type": "string",
+          "required": true,
+          "description": "Matching CVTailoringRequest identifier."
+        },
+        {
+          "name": "candidate_id",
+          "type": "string",
+          "required": true,
+          "description": "Candidate identifier."
+        },
+        {
+          "name": "job_id",
+          "type": "string",
+          "required": true,
+          "description": "Target opportunity job_id."
+        },
+        {
+          "name": "company",
+          "type": "string",
+          "required": true,
+          "description": "Hiring company."
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "required": true,
+          "description": "Target role title."
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "required": true,
+          "description": "Direct posting URL."
+        },
+        {
+          "name": "ats_keywords_to_add_csv",
+          "type": "string",
+          "required": true,
+          "description": "High-priority ATS keywords from the job description to weave authentically into the CV."
+        },
+        {
+          "name": "summary_headline",
+          "type": "string",
+          "required": true,
+          "description": "Tailored top-of-resume headline / positioning statement."
+        },
+        {
+          "name": "bullet_rewrites",
+          "type": "string",
+          "required": true,
+          "description": "Concrete resume experience bullet adjustments aligned to the role."
+        },
+        {
+          "name": "gap_mitigation_plan",
+          "type": "string",
+          "required": true,
+          "description": "Advice on bridging missing skills or reframing adjacent experience."
+        },
+        {
+          "name": "cover_note_hook",
+          "type": "string",
+          "required": true,
+          "description": "Short opening pitch referencing role alignment and company momentum."
+        }
+      ]
+    },
+    {
+      "name": "InterviewPrepRequest",
+      "description": "Deterministically hydrated request emitted by CEL jobscout-interview-prep-gate when an ApplicationRecord enters in_process, combining candidate profile, role gaps, funding momentum, and sovereign market salary benchmarks.",
+      "emoji": "\ud83c\udfaf",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 50,
+      "routing": [
+        "local"
+      ],
+      "properties": [
+        {
+          "name": "prep_id",
+          "type": "string",
+          "required": true,
+          "description": "Unique interview prep request identifier."
+        },
+        {
+          "name": "candidate_id",
+          "type": "string",
+          "required": true,
+          "description": "Candidate identifier."
+        },
+        {
+          "name": "company_key",
+          "type": "string",
+          "required": true,
+          "description": "Normalized company key."
+        },
+        {
+          "name": "company_name",
+          "type": "string",
+          "required": true,
+          "description": "Hiring company display name."
+        },
+        {
+          "name": "role_title",
+          "type": "string",
+          "required": true,
+          "description": "Interview target role title."
+        },
+        {
+          "name": "salary_text",
+          "type": "string",
+          "required": false,
+          "description": "Listed role salary range if available."
+        },
+        {
+          "name": "market_salary_benchmarks",
+          "type": "string",
+          "required": false,
+          "description": "Zero-RAG peer salary benchmarks from recent ScoredJobOpportunity events."
+        },
+        {
+          "name": "funding_context",
+          "type": "string",
+          "required": false,
+          "description": "Latest CompanyFundingSignal context for the interviewing company."
+        },
+        {
+          "name": "missing_keywords_csv",
+          "type": "string",
+          "required": false,
+          "description": "Known skill gaps to prepare defenses for."
+        },
+        {
+          "name": "candidate_context",
+          "type": "string",
+          "required": true,
+          "description": "Hydrated CandidateProfile summary and target compensation floor."
+        },
+        {
+          "name": "role_context",
+          "type": "string",
+          "required": true,
+          "description": "Hydrated role summary and application status rationale."
+        }
+      ]
+    },
+    {
+      "name": "InterviewPrepBrief",
+      "description": "Actionable interview preparation and salary negotiation dossier emitted by jobscout-interview-prep when an application advances to in_process.",
+      "emoji": "\ud83c\udf93",
+      "version": "1.0.0",
+      "persist": true,
+      "retentionMode": "count",
+      "retentionValue": 50,
+      "routing": [
+        "local",
+        "parent"
+      ],
+      "properties": [
+        {
+          "name": "prep_id",
+          "type": "string",
+          "required": true,
+          "description": "Matching InterviewPrepRequest identifier."
+        },
+        {
+          "name": "candidate_id",
+          "type": "string",
+          "required": true,
+          "description": "Candidate identifier."
+        },
+        {
+          "name": "company_key",
+          "type": "string",
+          "required": true,
+          "description": "Normalized company key."
+        },
+        {
+          "name": "company_name",
+          "type": "string",
+          "required": true,
+          "description": "Hiring company display name."
+        },
+        {
+          "name": "role_title",
+          "type": "string",
+          "required": true,
+          "description": "Interview target role title."
+        },
+        {
+          "name": "technical_questions",
+          "type": "string",
+          "required": true,
+          "description": "Likely technical / system design questions tailored to the role and stack."
+        },
+        {
+          "name": "behavioral_questions",
+          "type": "string",
+          "required": true,
+          "description": "Likely behavioral and product-impact questions."
+        },
+        {
+          "name": "gap_defense_strategy",
+          "type": "string",
+          "required": true,
+          "description": "Talking points to address missing skills or seniority nuances."
+        },
+        {
+          "name": "salary_negotiation_strategy",
+          "type": "string",
+          "required": true,
+          "description": "Data-backed compensation anchor and negotiation talking points."
+        },
+        {
+          "name": "company_research_notes",
+          "type": "string",
+          "required": true,
+          "description": "Strategic questions to ask interviewers, incorporating funding momentum when present."
         }
       ]
     }

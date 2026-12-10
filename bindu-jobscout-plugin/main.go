@@ -6,8 +6,13 @@
 //      or transient base64 PDF (never storing binary PDFs in the ledger) and emits
 //      RawCVSubmission@1.0.0 -> triggers jobscout-cv-profiler -> CandidateProfile@1.0.0.
 //   2. OnEvent("JobSweepRequest") & OnTrigger("scheduled-sweep") -> performs 1-to-N fan-out
-//      across keyless JSON job boards, direct corporate ATS slugs, and public RSS/XML feeds,
+//      across keyless JSON job boards, direct corporate ATS slugs, public RSS/XML feeds,
+//      and HiringCafe's official keyless MCP endpoint (https://hiringcafe.com/api/mcp),
 //      emitting individual RawJobPosting@1.0.0 events straight onto Bindu's internal bus.
+//   3. OnEvent("FundingSweepRequest") & OnTrigger("scheduled-funding-sweep") -> sweeps open
+//      keyless venture/startup funding RSS feeds (TechCrunch Venture, EU-Startups, Crunchbase
+//      News, Sifted) and emits CompanyFundingSignal@1.0.0 events to power deterministic
+//      hiring-intent boosts and proactive ATS slug discovery.
 package main
 
 import (
@@ -17,6 +22,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"fmt"
+	"html"
 	"io"
 	"log"
 	"net/http"
@@ -24,6 +30,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,28 +38,41 @@ import (
 	"github.com/ledongthuc/pdf"
 )
 
+const defaultHiringCafeMCPURL = "https://hiringcafe.com/api/mcp"
+
 var (
-	multiSpaceRe = regexp.MustCompile(`[ \t]{2,}`)
-	multiLineRe  = regexp.MustCompile(`\n{3,}`)
-	slugCleanRe  = regexp.MustCompile(`[^a-z0-9\-]+`)
-	compCleanRe  = regexp.MustCompile(`[^a-z0-9]+`)
-	htmlTagRe    = regexp.MustCompile(`<[^>]+>`)
+	multiSpaceRe      = regexp.MustCompile(`[ \t]{2,}`)
+	multiLineRe       = regexp.MustCompile(`\n{3,}`)
+	slugCleanRe       = regexp.MustCompile(`[^a-z0-9\-]+`)
+	compCleanRe       = regexp.MustCompile(`[^a-z0-9]+`)
+	htmlTagRe         = regexp.MustCompile(`<[^>]+>`)
+	fundingAmountRe   = regexp.MustCompile(`(?i)(\$|€|£|USD\s*|EUR\s*|GBP\s*)(\d+(?:\.\d+)?)\s*(billion|million|bn|m|b|k)?\b`)
+	fundingVerbRe     = regexp.MustCompile(`(?i)\b(raises|raised|secures|secured|lands|landed|closes|closed|bags|nabs|nets|collects|announces|wins|gets)\b`)
+	fundingPrefixRe   = regexp.MustCompile(`(?i)^(?:exclusive:\s*|breaking:\s*)?(?:(?:[a-z]+-based|[a-z]+'s|[a-z]+’s|europe's|europe’s|africa's|africa’s|uk|us|british|dutch|french|german|spanish|swedish|polish|finnish|swiss|israeli|indian|nordic|european|global|y combinator-backed|yc-backed|nvidia-backed|ai|fintech|healthtech|climate|biotech|deeptech|cybersecurity|saas|enterprise|b2b|startup|rollup|scale-up|scaleup|company|platform|brand|olive oil brand|spend management)\s+)+`)
+	descriptorSplitRe = regexp.MustCompile(`(?i)^.*?\b(?:platform|startup|scale-up|scaleup|maker|provider|specialist|developer|company|brand|firm)\s+`)
+	vcFundNoiseRe     = regexp.MustCompile(`(?i)\b(new fund|across [a-z0-9]+ new funds|closes [^\s]+ fund|raises [^\s]+ (?:for [a-z-]+ startups|to fund\b|to back\b)|gift ideas|biggest funding rounds|predicts:|hits all-time high|scraps|delays ipo|tax playbook|investment thesis)\b`)
 )
 
 type JobScoutPlugin struct {
-	httpClient *http.Client
+	httpClient       *http.Client
+	hiringCafeMCPURL string
 }
 
 func NewJobScoutPlugin() *JobScoutPlugin {
+	mcpURL := strings.TrimSpace(os.Getenv("JOBSCOUT_HIRINGCAFE_MCP_URL"))
+	if mcpURL == "" {
+		mcpURL = defaultHiringCafeMCPURL
+	}
 	return &JobScoutPlugin{
-		httpClient: &http.Client{Timeout: 12 * time.Second},
+		httpClient:       &http.Client{Timeout: 15 * time.Second},
+		hiringCafeMCPURL: mcpURL,
 	}
 }
 
 func (p *JobScoutPlugin) Handshake() sdk.HandshakeInfo {
 	return sdk.HandshakeInfo{
-		Inputs:  []string{"CandidateCVFileRequest", "JobSweepRequest"},
-		Outputs: []string{"RawCVSubmission", "RawJobPosting"},
+		Inputs:  []string{"CandidateCVFileRequest", "JobSweepRequest", "FundingSweepRequest"},
+		Outputs: []string{"RawCVSubmission", "RawJobPosting", "CompanyFundingSignal"},
 		Capabilities: []string{
 			"timer:cron",
 			"error:event",
@@ -62,16 +82,25 @@ func (p *JobScoutPlugin) Handshake() sdk.HandshakeInfo {
 }
 
 func (p *JobScoutPlugin) OnTrigger(ctx *sdk.Context, trigger sdk.Trigger) ([]sdk.Message, error) {
+	if trigger.ID == "scheduled-funding-sweep" {
+		feeds := strings.TrimSpace(os.Getenv("JOBSCOUT_DEFAULT_FUNDING_FEEDS"))
+		if feeds == "" {
+			feeds = "techcrunch_venture_rss,eu_startups_rss,crunchbase_news_rss,sifted_rss"
+		}
+		return p.runFundingSweep(ctx.Context(), feeds, 10)
+	}
 	cid := strings.TrimSpace(os.Getenv("JOBSCOUT_DEFAULT_CANDIDATE_ID"))
 	if cid == "" {
 		return nil, nil
 	}
 	sources := strings.TrimSpace(os.Getenv("JOBSCOUT_DEFAULT_SOURCES"))
 	if sources == "" {
-		sources = "himalayas,remotive,arbeitnow,weworkremotely_rss"
+		sources = "himalayas,remotive,arbeitnow,weworkremotely_rss,hiringcafe_mcp"
 	}
 	slugs := strings.TrimSpace(os.Getenv("JOBSCOUT_DEFAULT_ATS_SLUGS"))
-	return p.runSweep(ctx.Context(), cid, sources, slugs, 5)
+	searchQuery := strings.TrimSpace(os.Getenv("JOBSCOUT_DEFAULT_SEARCH_QUERY"))
+	locFilter := strings.TrimSpace(os.Getenv("JOBSCOUT_DEFAULT_LOCATION_FILTER"))
+	return p.runSweep(ctx.Context(), cid, sources, slugs, searchQuery, locFilter, 5)
 }
 
 func (p *JobScoutPlugin) OnEvent(ctx *sdk.Context, event sdk.Event) ([]sdk.Message, error) {
@@ -80,6 +109,8 @@ func (p *JobScoutPlugin) OnEvent(ctx *sdk.Context, event sdk.Event) ([]sdk.Messa
 		return p.handleCVFileRequest(ctx, event.Payload)
 	case "JobSweepRequest":
 		return p.handleJobSweepRequest(ctx, event.Payload)
+	case "FundingSweepRequest":
+		return p.handleFundingSweepRequest(ctx, event.Payload)
 	default:
 		return nil, nil
 	}
@@ -272,6 +303,8 @@ func (p *JobScoutPlugin) handleJobSweepRequest(ctx *sdk.Context, pl map[string]a
 		sources = "himalayas,remotive"
 	}
 	slugs := strings.TrimSpace(strField(pl, "ats_slugs_csv"))
+	searchQuery := strings.TrimSpace(strField(pl, "search_query"))
+	locFilter := strings.TrimSpace(strField(pl, "location_filter"))
 	maxPer := int(floatField(pl, "max_per_source", 5))
 	if maxPer < 1 {
 		maxPer = 5
@@ -279,10 +312,10 @@ func (p *JobScoutPlugin) handleJobSweepRequest(ctx *sdk.Context, pl map[string]a
 	if maxPer > 50 {
 		maxPer = 50
 	}
-	return p.runSweep(ctx.Context(), cid, sources, slugs, maxPer)
+	return p.runSweep(ctx.Context(), cid, sources, slugs, searchQuery, locFilter, maxPer)
 }
 
-func (p *JobScoutPlugin) runSweep(ctx context.Context, cid, sourcesCSV, slugsCSV string, maxPer int) ([]sdk.Message, error) {
+func (p *JobScoutPlugin) runSweep(ctx context.Context, cid, sourcesCSV, slugsCSV, searchQuery, locFilter string, maxPer int) ([]sdk.Message, error) {
 	sources := splitCSV(sourcesCSV)
 	slugs := splitCSV(slugsCSV)
 	var out []sdk.Message
@@ -298,6 +331,8 @@ func (p *JobScoutPlugin) runSweep(ctx context.Context, cid, sourcesCSV, slugsCSV
 			items = p.fetchArbeitnow(ctx, cid, maxPer)
 		case "hn_algolia":
 			items = p.fetchHNAlgolia(ctx, cid, maxPer)
+		case "hiringcafe_mcp":
+			items = p.fetchHiringCafeMCP(ctx, cid, searchQuery, locFilter, maxPer)
 		case "weworkremotely_rss":
 			items = p.fetchRSS(ctx, cid, "WeWorkRemotely", "https://weworkremotely.com/categories/remote-programming-jobs.rss", maxPer)
 		case "realworkfromanywhere_rss":
@@ -601,6 +636,447 @@ func (p *JobScoutPlugin) fetchRSS(ctx context.Context, cid, sourceName, feedURL 
 		out = append(out, makeRawJob(cid, fmt.Sprintf("rss-%s-%d", sanitizeSlug(sourceName), i), sourceName, comp, title, loc+" (100% remote)", "GLOBAL", "remote", link, it.PubDate, "Not listed", "rss,remote", cleanHTML(it.Description, 1400), 0, 0))
 	}
 	return out
+}
+
+// fetchHiringCafeMCP queries HiringCafe's official keyless Streamable HTTP MCP server
+// (https://hiringcafe.com/api/mcp) using standard JSON-RPC 2.0 `tools/call` on `search_jobs`.
+func (p *JobScoutPlugin) fetchHiringCafeMCP(ctx context.Context, cid, searchQuery, locFilter string, limit int) []map[string]any {
+	if strings.TrimSpace(searchQuery) == "" {
+		searchQuery = "software engineer"
+	}
+	args := map[string]any{
+		"search": searchQuery,
+		"limit":  limit,
+	}
+	lf := strings.TrimSpace(locFilter)
+	if lf == "" || strings.EqualFold(lf, "remote") {
+		args["workplace_types"] = []string{"Remote"}
+	} else {
+		args["location"] = lf
+	}
+
+	rpcBody := map[string]any{
+		"jsonrpc": "2.0",
+		"id":      1,
+		"method":  "tools/call",
+		"params": map[string]any{
+			"name":      "search_jobs",
+			"arguments": args,
+		},
+	}
+	rawReq, err := json.Marshal(rpcBody)
+	if err != nil {
+		return nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.hiringCafeMCPURL, bytes.NewReader(rawReq))
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("User-Agent", "MAS-JobScout-Bindu-BPR/1.1")
+
+	resp, err := p.httpClient.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil
+	}
+	bodyBytes, err := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	if err != nil {
+		return nil
+	}
+	return parseHiringCafeMCPResponse(cid, bodyBytes, limit)
+}
+
+type hiringCafeDetail struct {
+	Location       string
+	Workplace      string
+	Compensation   string
+	EmploymentType string
+	Seniority      string
+	Posted         string
+	Description    string
+}
+
+func parseHiringCafeMCPResponse(cid string, body []byte, limit int) []map[string]any {
+	var rpc struct {
+		Result struct {
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+			Meta struct {
+				JobCards struct {
+					Jobs []struct {
+						ID      string   `json:"id"`
+						Title   string   `json:"title"`
+						Company string   `json:"company"`
+						Meta    []string `json:"meta"`
+						URL     string   `json:"url"`
+					} `json:"jobs"`
+				} `json:"hiringcafe.com/job-cards"`
+			} `json:"_meta"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(body, &rpc); err != nil {
+		return nil
+	}
+
+	detailsByID := map[string]hiringCafeDetail{}
+	for _, c := range rpc.Result.Content {
+		if c.Type == "text" && strings.TrimSpace(c.Text) != "" {
+			for k, v := range parseHiringCafeMarkdown(c.Text) {
+				detailsByID[k] = v
+			}
+		}
+	}
+
+	var out []map[string]any
+	for i, j := range rpc.Result.Meta.JobCards.Jobs {
+		if limit > 0 && i >= limit {
+			break
+		}
+		det := detailsByID[j.ID]
+		loc := strings.TrimSpace(det.Location)
+		wm := normalizeWorkModel(det.Workplace)
+		sal := strings.TrimSpace(det.Compensation)
+		if loc == "" && len(j.Meta) > 0 {
+			loc = strings.TrimSpace(j.Meta[0])
+		}
+		if wm == "unknown" && len(j.Meta) > 0 {
+			wm = normalizeWorkModel(j.Meta[0])
+		}
+		if sal == "" && len(j.Meta) > 1 && !strings.EqualFold(strings.TrimSpace(j.Meta[1]), "Pay not listed") {
+			sal = strings.TrimSpace(j.Meta[1])
+		}
+		if sal == "" {
+			sal = "Not listed"
+		}
+		if wm == "remote" && !strings.Contains(strings.ToLower(loc), "remote") {
+			if loc == "" {
+				loc = "Worldwide (100% remote)"
+			} else {
+				loc = loc + " (100% remote)"
+			}
+		}
+		posted := strings.TrimSpace(det.Posted)
+		if posted == "" {
+			posted = time.Now().UTC().Format("2006-01-02")
+		}
+		tags := []string{"ats", "hiringcafe"}
+		if det.EmploymentType != "" {
+			tags = append(tags, strings.ToLower(det.EmploymentType))
+		}
+		if det.Seniority != "" {
+			tags = append(tags, strings.ToLower(det.Seniority))
+		}
+		desc := strings.TrimSpace(det.Description)
+		if desc == "" && len(j.Meta) > 0 {
+			desc = strings.Join(j.Meta, " | ")
+		}
+		out = append(out, makeRawJob(
+			cid,
+			"hiringcafe-"+sanitizeSlug(j.ID),
+			"HiringCafe MCP",
+			j.Company,
+			j.Title,
+			loc,
+			"GLOBAL",
+			wm,
+			j.URL,
+			posted,
+			sal,
+			strings.Join(tags, ","),
+			cleanText(desc, 1400),
+			0,
+			0,
+		))
+	}
+	return out
+}
+
+func parseHiringCafeMarkdown(md string) map[string]hiringCafeDetail {
+	res := map[string]hiringCafeDetail{}
+	sections := strings.Split(md, "\n---")
+	for _, sec := range sections {
+		lines := strings.Split(sec, "\n")
+		var (
+			jobID   string
+			det     hiringCafeDetail
+			descBuf []string
+			seenID  bool
+		)
+		for _, rawLn := range lines {
+			ln := strings.TrimSpace(rawLn)
+			switch {
+			case strings.HasPrefix(ln, "- **Location:**"):
+				det.Location = strings.TrimSpace(strings.TrimPrefix(ln, "- **Location:**"))
+			case strings.HasPrefix(ln, "- **Workplace:**"):
+				det.Workplace = strings.TrimSpace(strings.TrimPrefix(ln, "- **Workplace:**"))
+			case strings.HasPrefix(ln, "- **Compensation:**"):
+				det.Compensation = strings.TrimSpace(strings.TrimPrefix(ln, "- **Compensation:**"))
+			case strings.HasPrefix(ln, "- **Employment type:**"):
+				det.EmploymentType = strings.TrimSpace(strings.TrimPrefix(ln, "- **Employment type:**"))
+			case strings.HasPrefix(ln, "- **Seniority:**"):
+				det.Seniority = strings.TrimSpace(strings.TrimPrefix(ln, "- **Seniority:**"))
+			case strings.HasPrefix(ln, "- **Posted:**"):
+				det.Posted = strings.TrimSpace(strings.TrimPrefix(ln, "- **Posted:**"))
+			case strings.HasPrefix(ln, "- **Job ID:**"):
+				jobID = strings.TrimSpace(strings.TrimPrefix(ln, "- **Job ID:**"))
+				seenID = true
+			default:
+				if seenID && ln != "" && !strings.HasPrefix(ln, "### ") && !strings.HasPrefix(ln, "## ") && !strings.HasPrefix(ln, "**") {
+					descBuf = append(descBuf, ln)
+				}
+			}
+		}
+		if jobID != "" {
+			det.Description = strings.Join(descBuf, " ")
+			res[jobID] = det
+		}
+	}
+	return res
+}
+
+func normalizeWorkModel(raw string) string {
+	low := strings.ToLower(strings.TrimSpace(raw))
+	switch {
+	case strings.Contains(low, "remote"):
+		return "remote"
+	case strings.Contains(low, "hybrid"):
+		return "hybrid"
+	case strings.Contains(low, "onsite") || strings.Contains(low, "on-site"):
+		return "onsite"
+	default:
+		return "unknown"
+	}
+}
+
+// =========================================================================
+// 3. OPEN KEYLESS FUNDING SIGNALS SWEEPER (FundingSweepRequest -> CompanyFundingSignal)
+// =========================================================================
+
+func (p *JobScoutPlugin) handleFundingSweepRequest(ctx *sdk.Context, pl map[string]any) ([]sdk.Message, error) {
+	feeds := strings.TrimSpace(strField(pl, "feeds_csv"))
+	if feeds == "" {
+		feeds = "techcrunch_venture_rss,eu_startups_rss,crunchbase_news_rss,sifted_rss"
+	}
+	maxPer := int(floatField(pl, "max_per_feed", 10))
+	if maxPer < 1 {
+		maxPer = 10
+	}
+	if maxPer > 50 {
+		maxPer = 50
+	}
+	return p.runFundingSweep(ctx.Context(), feeds, maxPer)
+}
+
+func (p *JobScoutPlugin) runFundingSweep(ctx context.Context, feedsCSV string, maxPer int) ([]sdk.Message, error) {
+	feedURLs := map[string]struct {
+		Name string
+		URL  string
+	}{
+		"techcrunch_venture_rss": {Name: "TechCrunch Venture", URL: "https://techcrunch.com/category/venture/feed/"},
+		"eu_startups_rss":        {Name: "EU-Startups", URL: "https://www.eu-startups.com/feed/"},
+		"crunchbase_news_rss":    {Name: "Crunchbase News", URL: "https://news.crunchbase.com/feed/"},
+		"sifted_rss":             {Name: "Sifted", URL: "https://sifted.eu/feed"},
+	}
+
+	var out []sdk.Message
+	seen := map[string]bool{}
+	for _, feedKey := range splitCSV(feedsCSV) {
+		meta, ok := feedURLs[strings.ToLower(feedKey)]
+		if !ok {
+			continue
+		}
+		signals := p.fetchFundingRSS(ctx, meta.Name, meta.URL, maxPer)
+		for _, sig := range signals {
+			ck := strField(sig, "company_key")
+			if ck == "" || seen[ck] {
+				continue
+			}
+			seen[ck] = true
+			out = append(out, sdk.Message{Type: "CompanyFundingSignal", Payload: sig})
+		}
+	}
+	return out, nil
+}
+
+func (p *JobScoutPlugin) fetchFundingRSS(ctx context.Context, sourceName, feedURL string, limit int) []map[string]any {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, feedURL, nil)
+	if err != nil {
+		return nil
+	}
+	req.Header.Set("User-Agent", "MAS-JobScout-Bindu-BPR/1.1")
+	resp, err := p.httpClient.Do(req)
+	if err != nil {
+		return nil
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil
+	}
+	var rss struct {
+		Items []struct {
+			Title       string `xml:"title"`
+			Link        string `xml:"link"`
+			GUID        string `xml:"guid"`
+			PubDate     string `xml:"pubDate"`
+			Description string `xml:"description"`
+		} `xml:"channel>item"`
+	}
+	if err := xml.NewDecoder(resp.Body).Decode(&rss); err != nil {
+		return nil
+	}
+	var out []map[string]any
+	for _, it := range rss.Items {
+		if len(out) >= limit {
+			break
+		}
+		link := strings.TrimSpace(it.Link)
+		if link == "" {
+			link = strings.TrimSpace(it.GUID)
+		}
+		if sig, ok := parseFundingArticle(sourceName, it.Title, link, it.PubDate, it.Description); ok {
+			out = append(out, sig)
+		}
+	}
+	return out
+}
+
+func parseFundingArticle(sourceName, rawTitle, link, pubDate, rawDesc string) (map[string]any, bool) {
+	title := strings.TrimSpace(html.UnescapeString(rawTitle))
+	desc := cleanHTML(html.UnescapeString(rawDesc), 500)
+	if title == "" || vcFundNoiseRe.MatchString(title) {
+		return nil, false
+	}
+
+	verbLoc := fundingVerbRe.FindStringIndex(title)
+	if verbLoc == nil {
+		return nil, false
+	}
+
+	comb := title + " " + desc
+	amtText, amtUSD := extractFundingAmount(comb)
+	roundType := extractFundingRound(comb)
+	if amtText == "Undisclosed" && roundType == "Unknown" {
+		return nil, false
+	}
+
+	subject := strings.TrimSpace(title[:verbLoc[0]])
+	company := extractFundedCompanyName(subject)
+	if company == "" || len([]rune(company)) < 2 || len([]rune(company)) > 64 {
+		return nil, false
+	}
+	companyKey := normalizeCompanyKey(company)
+	if companyKey == "" || companyKey == "unknown" {
+		return nil, false
+	}
+
+	announced := strings.TrimSpace(pubDate)
+	if announced == "" {
+		announced = time.Now().UTC().Format("2006-01-02")
+	}
+	sigID := fmt.Sprintf("fund-%s-%s", sanitizeSlug(sourceName), sanitizeSlug(company))
+
+	return map[string]any{
+		"signal_id":      sigID,
+		"company":        company,
+		"company_key":    companyKey,
+		"round_type":     roundType,
+		"amount_text":    amtText,
+		"amount_usd_est": amtUSD,
+		"announced_at":   announced,
+		"source":         sourceName,
+		"article_title":  title,
+		"article_url":    strings.TrimSpace(link),
+		"ats_hint_slug":  sanitizeSlug(company),
+	}, true
+}
+
+func extractFundedCompanyName(subject string) string {
+	s := strings.TrimSpace(subject)
+	if idx := strings.LastIndex(s, ":"); idx >= 0 && idx < len(s)-2 {
+		s = strings.TrimSpace(s[idx+1:])
+	}
+	s = strings.TrimSpace(fundingPrefixRe.ReplaceAllString(s, ""))
+	if stripped := strings.TrimSpace(descriptorSplitRe.ReplaceAllString(s, "")); stripped != "" {
+		s = stripped
+	}
+	s = strings.Trim(s, `"'“”‘’,.;- `)
+	words := strings.Fields(s)
+	if len(words) > 4 {
+		words = words[len(words)-3:]
+	}
+	return strings.TrimSpace(strings.Join(words, " "))
+}
+
+func extractFundingAmount(text string) (string, float64) {
+	m := fundingAmountRe.FindStringSubmatch(text)
+	if len(m) < 4 {
+		return "Undisclosed", 0
+	}
+	cur := strings.TrimSpace(strings.ToUpper(m[1]))
+	val, err := strconv.ParseFloat(m[2], 64)
+	if err != nil || val <= 0 {
+		return "Undisclosed", 0
+	}
+	unit := strings.ToLower(strings.TrimSpace(m[3]))
+	mult := 1.0
+	unitLabel := ""
+	switch unit {
+	case "b", "bn", "billion":
+		mult = 1e9
+		unitLabel = "B"
+	case "m", "million":
+		mult = 1e6
+		unitLabel = "M"
+	case "k":
+		mult = 1e3
+		unitLabel = "K"
+	default:
+		if val < 1000 {
+			return "Undisclosed", 0
+		}
+	}
+	fx := 1.0
+	curSym := "$"
+	switch cur {
+	case "€", "EUR":
+		fx = 1.08
+		curSym = "EUR "
+	case "£", "GBP":
+		fx = 1.27
+		curSym = "GBP "
+	default:
+		curSym = "$"
+	}
+	return fmt.Sprintf("%s%s%s", curSym, m[2], unitLabel), float64(int64(val * mult * fx))
+}
+
+func extractFundingRound(text string) string {
+	low := strings.ToLower(text)
+	switch {
+	case strings.Contains(low, "pre-seed") || strings.Contains(low, "preseed"):
+		return "Pre-Seed"
+	case strings.Contains(low, "series a"):
+		return "Series A"
+	case strings.Contains(low, "series b"):
+		return "Series B"
+	case strings.Contains(low, "series c") || strings.Contains(low, "series d") || strings.Contains(low, "series e") || strings.Contains(low, "late-stage"):
+		return "Series C+"
+	case strings.Contains(low, "seed"):
+		return "Seed"
+	case strings.Contains(low, "debt") || strings.Contains(low, "grant") || strings.Contains(low, "nondilutive") || strings.Contains(low, "non-dilutive"):
+		return "Debt/Grant"
+	case fundingAmountRe.MatchString(text):
+		return "Venture"
+	default:
+		return "Unknown"
+	}
 }
 
 func makeRawJob(cid, jobID, source, company, title, loc, cc, wm, url, datePosted, salary, tags, desc string, lat, lon float64) map[string]any {
