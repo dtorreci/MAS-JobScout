@@ -191,3 +191,13 @@ See [`tools/README.md`](./tools/README.md) for the full **CV Data Transparency M
 3. **Strict Multi-Tenant Isolation:** Every friend authenticates with an opaque Bearer token stored only as SHA-256 (`owners.json`, mode `0600`). `jobscout-gateway` stamps `candidate_id` and `$group = "jobscout-<owner>"` server-side and restricts every read-only SQL query to that owner.
 4. **Official Bindu Interfaces Only:** Never accesses Bindu's internal SQLite database directly; all reads/writes use official `bindu-studio`, Bindu TLS MQTT (`bindu/in`), and `POST /api/v1/messages/sql`.
 5. **Respect Platform Boundaries:** Uses only documented keyless JSON/REST APIs, HiringCafe's official keyless MCP endpoint, and public RSS/XML feeds — zero anti-bot, login-wall, or CAPTCHA bypass.
+
+---
+
+## License
+
+Required Notice: Copyright (c) 2026 dtorreci (https://github.com/dtorreci)
+
+This project is licensed under the **PolyForm Noncommercial License 1.0.0** — see [LICENSE](LICENSE) or <https://polyformproject.org/licenses/noncommercial/1.0.0>.
+
+For commercial licenses or permissions outside the noncommercial scope, please contact **dtorreci** via GitHub (<https://github.com/dtorreci>).
